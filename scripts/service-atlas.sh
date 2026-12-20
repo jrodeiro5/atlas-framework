@@ -110,7 +110,7 @@ EOF
     echo "${manual:-$MARKER}"
   } | "$(dirname "$_rs")/write-if-changed.sh" "$f"
   generated+=("$name.md")
-  index_entries+=("- [$label](services/$name.md) — repo: $repo, ports: ${ports:-none}")
+  index_entries+=("- [$label]($name.md) — repo: $repo, ports: ${ports:-none}")
 done < <(find "$LA" -maxdepth 1 -name '*.plist' 2>/dev/null | sort)
 
 # prune atlas files for removed launchd jobs

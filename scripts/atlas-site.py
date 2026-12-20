@@ -250,6 +250,8 @@ class Resolver:
     def rel(self, target):
         """A markdown link target -> doc id, or None if it leaves the corpus."""
         target = target.split("#")[0].strip()
+        if target.startswith(f"file://{HOME}/"):
+            return self._hit(target[len(f"file://{HOME}/"):])
         if not target or re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I):
             return None          # http:, mailto:, javascript:, file: -- all out
         if target.startswith("~/"):

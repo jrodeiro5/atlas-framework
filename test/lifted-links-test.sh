@@ -17,6 +17,10 @@ d="$tmp/dev/experiments/r"; mkdir -p "$d"
 git -C "$d" init -q .
 git -C "$d" config user.email t@t; git -C "$d" config user.name t
 cat > "$d/README.md" <<'MD'
+<p align="center">
+  <img src="docs/assets/spinner.gif" alt="spinner" width="300" />
+</p>
+
 # r
 
 Scanner see [`CHANGELOG.md`](CHANGELOG.md) and [posture](./SECURITY.md), plus
@@ -31,6 +35,8 @@ HOME="$tmp" "$root/scripts/repo-atlas.sh" >/dev/null 2>&1
 doc="$tmp/wiki/atlas/repos/r.md"
 [[ -f $doc ]] || { fail "no entity doc generated"; exit 1; }
 
+grep -q 'spinner.gif' "$doc" && fail "indented HTML tag leaked into description" \
+  || pass "indented HTML tag is skipped"
 grep -q '(CHANGELOG.md)' "$doc" && fail "a README-relative link survived into the bundle" \
   || pass "a README-relative link is flattened"
 grep -q '(./SECURITY.md)' "$doc" && fail "./SECURITY.md survived — the exact broken link" \

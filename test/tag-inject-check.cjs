@@ -25,6 +25,10 @@ const srv = http.createServer((req, res) => {
       if (++killHits === 1) return req.socket.destroy();   // no response at all
       return res.end('{"ok":true}');
     }
+    if (req.url.includes('/sse')) {   // streamed answer with usage in the last chunk
+      return res.end('data: {"model":"srv-m","choices":[{"finish_reason":null}]}\n\n' +
+        'data: {"choices":[{"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":3}}\n\ndata: [DONE]\n\n');
+    }
     if (req.url.includes('/bad400')) {
       badHits++;
       res.writeHead(400);
@@ -37,11 +41,14 @@ srv.listen(1842, '127.0.0.1', async () => {
   const base = `http://127.0.0.1:${srv.address().port}/v1`;
   process.env.OPENAI_COMPATIBLE_BASE_URL = base;
   process.env.ATLAS_TAG_REPO = 'atlas';
+  process.env.ATLAS_RUN_ID = 'r1';
+  const logFile = require('path').join(require('os').tmpdir(), `llm-calls-${process.pid}.jsonl`);
+  process.env.ATLAS_LLM_LOG = logFile;
   process.env.ATLAS_GUARD_RETRY_MS = '5';   // read once, at require time below
   require(require('path').join(__dirname, '..', 'scripts', 'litellm-tag-inject.cjs'));
 
   await fetch(base + '/chat/completions', { method: 'POST', body: '{"model":"m"}' });
-  assert.strictEqual(seen[0], 'repo:atlas,tool:openwiki', 'tag missing on proxy call');
+  assert.strictEqual(seen[0], 'repo:atlas,tool:openwiki,job:openwiki,run:r1', 'tag missing on proxy call');
   assert.strictEqual(JSON.parse(bodies[0]).max_tokens, 16384, 'max_tokens cap not injected');
 
   // an explicit max_tokens wins over the cap
@@ -50,7 +57,7 @@ srv.listen(1842, '127.0.0.1', async () => {
 
   // headers already present must survive
   await fetch(base + '/x', { headers: { authorization: 'Bearer k' } });
-  assert.strictEqual(seen[2], 'repo:atlas,tool:openwiki');
+  assert.strictEqual(seen[2], 'repo:atlas,tool:openwiki,job:openwiki,run:r1');
 
   // a guard rejection is retried until it clears
   guardRejects = 2; guardHits = 0;
@@ -75,6 +82,17 @@ srv.listen(1842, '127.0.0.1', async () => {
   r = await fetch(base + '/killonce', { method: 'POST', body: '{}' });
   assert.strictEqual(r.status, 200, 'socket death was not retried');
   assert.strictEqual(killHits, 2, `expected 1 kill + 1 retry, got ${killHits}`);
+
+  // every attempt leaves one JSONL line: usage + finish_reason for a stream,
+  // error.type for a failure, null (never 0) for what is unknown
+  await fetch(base + '/sse', { method: 'POST', body: '{"model":"req-m","stream":true}' });
+  await new Promise((res) => setTimeout(res, 100));
+  const lines = require('fs').readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const sse = lines.find((l) => l['gen_ai.request.model'] === 'req-m');
+  assert.deepStrictEqual([sse.run_id, sse['gen_ai.request.stream'], sse['gen_ai.usage.input_tokens'], sse['gen_ai.usage.output_tokens'], sse['gen_ai.response.finish_reasons'], sse['gen_ai.usage.cache_read.input_tokens'], sse['error.type']],
+    ['r1', true, 10, 3, ['stop'], null, null], 'sse call not logged');
+  assert.ok(lines.some((l) => l['error.type'] === '400'), 'failed call not logged');
+  require('fs').unlinkSync(logFile);
 
   // a port that merely shares a prefix with ours must not be tagged
   const ourPort = String(srv.address().port);

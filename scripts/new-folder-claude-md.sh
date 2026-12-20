@@ -12,10 +12,10 @@ name="$(basename "$dir")"
 # rev-parse fails inside .git, so the guard below never sees it.
 case "$dir/" in */.*/*) exit 0 ;; esac
 
-# a subfolder of a repo whose root already has CLAUDE.md gets nothing.
-# Every mkdir inside a repo was leaving a template copy that ended up committed.
+# a subfolder of any git repo gets nothing, whether or not the root has a
+# CLAUDE.md. Every mkdir inside a repo was leaving a template copy that ended up committed.
 top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
-[[ -n "$top" && "$top" != "$dir" && -f "$top/CLAUDE.md" ]] && exit 0
+[[ -n "$top" && "$top" != "$dir" ]] && exit 0
 
 cat > "$dir/CLAUDE.md" <<EOF
 # $name

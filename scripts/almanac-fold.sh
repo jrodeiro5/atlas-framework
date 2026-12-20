@@ -28,17 +28,23 @@ lead() {
 }
 
 section() { # <heading> <almanac subdir>
-  local dir="$al/$2" out=() f t s
+  local dir="$al/$2" out=() f bn st t s
   [[ -d $dir ]] || return 0
   while IFS= read -r f; do
     [[ -f $f ]] || continue
-    t="$(fm title "$f")"; [[ -z $t ]] && t="$(basename "$f" .md)"
+    bn="$(basename "$f")"
+    [[ $bn == "README.md" ]] && continue
+    st="$(fm status "$f" | tr '[:upper:]' '[:lower:]')"
+    case "$st" in superseded*|historical*) continue ;; esac
+    t="$(fm title "$f")"; [[ -z $t ]] && t="${bn%.md}"
     s="$(fm summary "$f")"; [[ -z $s ]] && s="$(lead "$f")"
+    printf '%s\n' "$s" | grep -qiE '^\*{0,2}(superseded|historical)\b' && continue
     # the summary is prose from the almanac: its own relative links resolve
     # inside that repo, never inside the bundle
     s="$(head -c "$LEAD" <<<"$s" | sed -E 's@\[([^]]*)\]\(([.a-zA-Z0-9_][^):]*)\)@\1@g')"
-    out+=("- [$t](${f/#"$HOME"/~})${s:+ — $s}")
-  done < <(ls -t "$dir"/*.md 2>/dev/null | head -"$MAX")
+    out+=("- [$t](file://$f)${s:+ — $s}")
+    (( ${#out[@]} >= MAX )) && break
+  done < <(ls -t "$dir"/*.md 2>/dev/null || true)
   ((${#out[@]})) || return 0
   printf '## %s\n\n' "$1"
   printf '%s\n' "${out[@]}"

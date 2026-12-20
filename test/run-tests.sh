@@ -57,6 +57,8 @@ chmod +x "$sandbox/stubs/openwiki"
 cat >"$sandbox/stubs/entire" <<STUB
 #!/bin/bash
 echo "entire \$*" >>"$calls"
+if [[ \$1 == agent ]]; then hd=\$(git config core.hooksPath); echo clobbered >"\$hd/post-commit"; exit 0; fi
+[[ \$1 == enable ]] || exit 0
 mkdir -p .entire
 {
   printf '{"enabled":true'
@@ -96,6 +98,8 @@ grep -q "last-commit: $(git log -1 --format=%cs)" "$entity" || fail "entity doc 
 grep -q "entire enable" "$calls" || fail "onboard did not enable entire in a private repo"
 grep -q -- "--skip-push-sessions" "$calls" || fail "entire enabled without --skip-push-sessions — session logs would push"
 grep -q -- "--telemetry=false" "$calls" || fail "entire enabled without --telemetry=false — telemetry defaults true"
+grep -q "entire agent add --force claude-code" "$calls" || fail "onboard did not wire claude-code into entire"
+! grep -q clobbered "$root/hooks/post-commit" || fail "entire agent add clobbered the shared hooks and onboard did not restore them"
 echo "ok: onboard"
 
 # --- 2. onboard idempotent ---
@@ -266,17 +270,29 @@ echo "ok: own pre-commit chained"
 [[ -z "$(git config core.hooksPath || true)" ]] || fail "undo left hooksPath set"
 echo "ok: onboard undo"
 
-# --- 8. almanac-fold: folds decisions, skips CodeAlmanac's own manual/ ---
+# --- 8. almanac-fold: folds decisions, skips manual/, README.md, superseded/historical ---
 fold_repo="$sandbox/foldrepo"
-mkdir -p "$fold_repo/almanac/decisions" "$fold_repo/almanac/manual"
+mkdir -p "$fold_repo/almanac/decisions" "$fold_repo/almanac/incidents" "$fold_repo/almanac/manual"
 printf -- '---\ntitle: "Chose X over Y"\nsummary: "Because Z."\n---\n\nbody\n' \
   >"$fold_repo/almanac/decisions/d.md"
+printf -- '---\ntitle: "Decisions Index"\n---\n\nCluster index.\n' \
+  >"$fold_repo/almanac/decisions/README.md"
+printf -- '---\ntitle: "Old Decision"\n---\n\n**Superseded 2026-12-06.** Replaced.\n' \
+  >"$fold_repo/almanac/decisions/old.md"
+printf -- '---\ntitle: "Old By Frontmatter"\nstatus: superseded\nsummary: "Still says something."\n---\n\nbody\n' \
+  >"$fold_repo/almanac/decisions/old-fm.md"
+printf -- '---\ntitle: "Past Incident"\n---\n\n**Historical (2026-09).** Retired stack.\n' \
+  >"$fold_repo/almanac/incidents/past.md"
 printf -- '---\ntitle: "How To Write"\n---\n\nmanual noise\n' \
   >"$fold_repo/almanac/manual/noise.md"
 out="$("$root/scripts/almanac-fold.sh" "$fold_repo")"
 grep -q "Chose X over Y" <<<"$out" || fail "fold dropped the decision"
 grep -q "Because Z." <<<"$out" || fail "fold dropped the summary"
 grep -q "How To Write" <<<"$out" && fail "fold leaked almanac/manual/ content"
+grep -q "Decisions Index" <<<"$out" && fail "fold leaked README.md index"
+grep -q "Old Decision" <<<"$out" && fail "fold leaked **Superseded** lead"
+grep -q "Old By Frontmatter" <<<"$out" && fail "fold leaked status: superseded"
+grep -q "Past Incident" <<<"$out" && fail "fold leaked **Historical** incident"
 [[ -z "$("$root/scripts/almanac-fold.sh" "$sandbox")" ]] || fail "fold not silent without almanac/"
 echo "ok: almanac-fold"
 

@@ -99,7 +99,66 @@ async function withGuardRetry(send) {
   }
 }
 
+// One JSONL line per call attempt (OTel GenAI names), incl. failures: SpendLogs
+// never sees socket deaths. Join it to the run ledger on run_id. Unknown -> null, never 0. ponytail: appendFileSync, one
+// writer per line is atomic enough for O_APPEND; ceiling: if lines ever
+// interleave, write per-pid files.
+const LOG = process.env.ATLAS_LLM_LOG || require('path').join(require('os').homedir(), '.local/state/atlas/llm-calls.jsonl');
+function logCall(e) {
+  try {
+    require('fs').mkdirSync(require('path').dirname(LOG), { recursive: true });
+    require('fs').appendFileSync(LOG, JSON.stringify({
+      ts: new Date().toISOString(), run_id: process.env.ATLAS_RUN_ID ?? null, job: 'openwiki',
+      'gen_ai.operation.name': 'chat', 'gen_ai.response.model': null, 'gen_ai.usage.input_tokens': null,
+      'gen_ai.usage.output_tokens': null, 'gen_ai.usage.cache_read.input_tokens': null,
+      'gen_ai.response.finish_reasons': null, 'error.type': null, ...e }) + '\n');
+  } catch { /* logging must never break a generation */ }
+}
+
+// Reads usage/finish_reason from a JSON or SSE body.
+function parseBody(text) {
+  const out = {}; const fin = [];
+  const take = (o) => {
+    if (o.model) out['gen_ai.response.model'] = o.model;
+    if (o.usage) {
+      out['gen_ai.usage.input_tokens'] = o.usage.prompt_tokens ?? null;
+      out['gen_ai.usage.output_tokens'] = o.usage.completion_tokens ?? null;
+      out['gen_ai.usage.cache_read.input_tokens'] = o.usage.prompt_tokens_details?.cached_tokens ?? null;
+    }
+    for (const c of o.choices ?? []) if (c.finish_reason) fin.push(c.finish_reason);
+  };
+  try {
+    if (text.trimStart().startsWith('{')) take(JSON.parse(text));
+    else for (const l of text.split('\n')) {
+      if (!l.startsWith('data: ') || l.startsWith('data: [DONE]')) continue;
+      try { take(JSON.parse(l.slice(6))); } catch { /* partial line */ }
+    }
+  } catch { /* unparseable: leave nulls */ }
+  if (fin.length) out['gen_ai.response.finish_reasons'] = fin;
+  return out;
+}
+
+function loggedSend(send, reqBody) {
+  let model = null, stream = null;
+  try { const o = JSON.parse(reqBody); model = o.model ?? null; stream = !!o.stream; } catch { /* not JSON */ }
+  const meta = { 'gen_ai.request.model': model, 'gen_ai.request.stream': stream };
+  return async () => {
+    const t0 = Date.now();
+    const dur = () => Math.round((Date.now() - t0) / 100) / 10;
+    let res;
+    try { res = await send(); } catch (e) {
+      logCall({ ...meta, duration_s: dur(), 'error.type': e?.cause?.code ?? e?.code ?? e?.name ?? 'error' });
+      throw e;
+    }
+    if (!res.ok) { logCall({ ...meta, duration_s: dur(), 'error.type': String(res.status) }); return res; }
+    res.clone().text().then((t) => logCall({ ...meta, duration_s: dur(), ...parseBody(t) }),
+                            (e) => logCall({ ...meta, duration_s: dur(), 'error.type': e?.cause?.code ?? e?.name ?? 'error' }));
+    return res;
+  };
+}
+
 const repo = process.env.ATLAS_TAG_REPO;
+const runId = process.env.ATLAS_RUN_ID;
 const base = process.env.OPENAI_COMPATIBLE_BASE_URL;
 if (repo && base) {
   const origin = new URL(base).origin;
@@ -110,11 +169,12 @@ if (repo && base) {
     // port that merely begins with the same digits (:4000 vs :40001).
     if (url !== origin && !url.startsWith(origin + '/')) return orig(input, init);
     const headers = new Headers(init?.headers ?? input?.headers);
-    headers.set('x-litellm-tags', `repo:${repo},tool:openwiki`);
+    // run: is the run-ledger run_id (exported by the cascade / run-state); joins SpendLogs to the ledger.
+    headers.set('x-litellm-tags', `repo:${repo},tool:openwiki,job:openwiki` + (runId ? `,run:${runId}` : ''));
     const next = { ...init, headers, body: capMaxTokens(init?.body) };
     // Retry needs to re-send the same request; a Request object is single-use,
     // so only the string-url form (the one openwiki uses) is retried.
     if (typeof input !== 'string') return orig(input, next);
-    return withGuardRetry(() => orig(input, next));
+    return withGuardRetry(loggedSend(() => orig(input, next), next.body));
   };
 }

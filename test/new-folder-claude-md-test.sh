@@ -25,8 +25,8 @@ HOME="$tmp" "$script" "$tmp/documented/src/assets" >/dev/null 2>&1
   || fail "wrote into a documented repo: $(ls -A "$tmp/documented/src/assets")"
 
 HOME="$tmp" "$script" "$tmp/bare/src" >/dev/null 2>&1
-[[ -f "$tmp/bare/src/CLAUDE.md" ]] && pass "repo without a root CLAUDE.md still gets the template" \
-  || fail "no CLAUDE.md under a repo that has none at its root"
+[[ ! -e "$tmp/bare/src/CLAUDE.md" ]] && pass "nothing written under a repo even without a root CLAUDE.md" \
+  || fail "wrote into a subfolder of a repo with no root CLAUDE.md"
 
 HOME="$tmp" "$script" "$tmp/loose" >/dev/null 2>&1
 [[ -f "$tmp/loose/CLAUDE.md" && -L "$tmp/loose/AGENTS.md" ]] && pass "folder outside any repo still gets template + symlink" \

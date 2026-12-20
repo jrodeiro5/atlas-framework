@@ -55,9 +55,10 @@ fi
 # .git/hooks is invisible from here. Caught 2026-11-17: one repo's
 # hooks pinned Caskroom/entire/0.13.2 after the 0.13.4 upgrade, 23 commits lost.
 # A Caskroom pin resolves today and dies on the next upgrade: fail it now.
-bad_pin=() root_pins=0
+bad_pin=() root_pins=0 ent_repos=()
 while IFS= read -r g; do
   r="${g%/.git}"
+  [[ -f $r/.entire/settings.json || -f $r/.entire/settings.local.json ]] && ent_repos+=("$r")
   [[ $r == "$root" || -f $r/.entire/settings.json ]] || continue
   hd="$(git -C "$r" config core.hooksPath 2>/dev/null)"; hd="${hd:-$r/.git/hooks}"
   while IFS= read -r pin; do
@@ -77,6 +78,23 @@ if ((${#bad_pin[@]})); then
   fail "entire hook pin dead or versioned — capture silently off; point it at /opt/homebrew/bin/entire: ${bad_pin[*]}"
 else
   pass "entire hook pins resolve, none versioned ($(/opt/homebrew/bin/entire --version 2>/dev/null | head -1))"
+fi
+
+# Enabled is not capturing: a repo can run Entire without the main harness wired
+# or with its hooks outdated after an entire upgrade. `atlas onboard <repo>`
+# repairs both.
+ent_bad=()
+for r in ${ent_repos[@]+"${ent_repos[@]}"}; do
+  st="$(cd "$r" && entire status --json 2>/dev/null)"
+  [[ -n $st ]] || continue
+  jq -e '.agents | index("Claude Code")' >/dev/null 2>&1 <<<"$st" || ent_bad+=("$(basename "$r"):no-claude-code")
+  o="$(jq -r '.hooks_outdated // [] | join(",")' 2>/dev/null <<<"$st")"
+  [[ -z $o ]] || ent_bad+=("$(basename "$r"):outdated=$o")
+done
+if ((${#ent_bad[@]})); then
+  fail "entire enabled but not capturing the main harness — run atlas onboard on each: ${ent_bad[*]}"
+else
+  pass "entire: claude-code wired and hooks current in ${#ent_repos[@]} enabled repos"
 fi
 
 # The local-only policy (0 telemetry, 0 cloud) lives in .entire/settings.json,

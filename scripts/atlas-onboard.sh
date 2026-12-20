@@ -137,19 +137,19 @@ done
 #     settings that lack the flags.
 if command -v entire >/dev/null; then
   ent_settings="$repo/.entire/settings.json"
+  # claude-code is the main harness, so it is always wired (a repo with only
+  # .opencode got an empty recap). Others where the repo has their dir; add a
+  # case here when a new one shows up.
+  ent_agents=" claude-code"
+  for probe in opencode:.opencode pi:.pi; do
+    if [[ -d "$repo/${probe#*:}" ]]; then ent_agents="$ent_agents ${probe%%:*}"; fi
+  done
   if ! /usr/bin/grep -q '"push_sessions": *false' "$ent_settings" 2>/dev/null \
     || ! /usr/bin/grep -q '"telemetry": *false' "$ent_settings" 2>/dev/null; then
     is_private="$(cd "$repo" && gh repo view --json isPrivate -q .isPrivate 2>/dev/null || true)"
     if [[ "$is_private" != "true" ]]; then
       echo "onboard: entire skipped — repo is not private (checkpoints are session transcripts)"
     else
-      # ponytail: claude-code is the fallback, not the rule — wire the agents the
-      # repo already has; add a case here when a new one shows up.
-      ent_agents=""
-      for probe in claude-code:.claude opencode:.opencode pi:.pi; do
-        if [[ -d "$repo/${probe#*:}" ]]; then ent_agents="$ent_agents ${probe%%:*}"; fi
-      done
-      [[ -n "$ent_agents" ]] || ent_agents=" claude-code"
       for agent in $ent_agents; do
         # The env vars are not redundant with the flags. --telemetry writes the
         # setting but the 24h update check has NO settings key at all (verified
@@ -168,6 +168,26 @@ if command -v entire >/dev/null; then
         echo "onboard: WARNING entire settings lack the local-only flags — session logs may be pushed" >&2
       fi
     fi
+  fi
+  # An already-enabled repo keeps the agents it had at enable time, and an entire
+  # upgrade leaves their hooks outdated. So refresh on every onboard: the agents
+  # above plus any status reports outdated. Verified with entire 0.14.1: agent add
+  # --force rewrites only the agent's config, keeps other hooks in
+  # .claude/settings.json, and touches neither git hooks nor the local-only flags.
+  if /usr/bin/grep -q '"push_sessions": *false' "$ent_settings" 2>/dev/null \
+    && /usr/bin/grep -q '"telemetry": *false' "$ent_settings" 2>/dev/null; then
+    ent_outdated="$(cd "$repo" && entire status --json 2>/dev/null | jq -r '.hooks_outdated[]?' 2>/dev/null || true)"
+    # agent add (and configure) also rewrite the git hooks: Caskroom pin, no
+    # .entire/settings.json guard (entire 0.14.1). An enabled repo already has
+    # its hooks, so snapshot them and put them back.
+    ent_hd="$(git -C "$repo" config core.hooksPath || true)"; ent_hd="${ent_hd:-$repo/.git/hooks}"
+    ent_snap="$(mktemp -d)"; cp -p "$ent_hd"/* "$ent_snap"/ 2>/dev/null || true
+    for agent in $(printf '%s\n' $ent_agents $ent_outdated | sort -u); do
+      (cd "$repo" && ENTIRE_TELEMETRY_OPTOUT=1 ENTIRE_NO_AUTO_UPDATE=1 \
+        entire agent add --force "$agent") >/dev/null 2>&1 || true
+    done
+    cp -p "$ent_snap"/* "$ent_hd"/ 2>/dev/null || true; rm -rf "$ent_snap"
+    echo "onboard: entire agents refreshed ($(printf '%s ' $ent_agents $ent_outdated | xargs -n1 | sort -u | xargs))"
   fi
 else
   echo "onboard: entire not installed"

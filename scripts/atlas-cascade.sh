@@ -63,6 +63,7 @@ echo $$ > "$lock/pid"
 # cascade — run_id stays empty and the run goes untracked.
 run_id="$( "$helper" begin "cascade-$name" --kind openwiki --operation cascade --repo "$repo" --trigger "${ATLAS_CASCADE_TRIGGER:-post-commit}" --pid $$ 2>/dev/null )" || true
 echo "$run_id" > "$lock/run_id"
+[[ -z $run_id ]] || export ATLAS_RUN_ID="$run_id"   # litellm-tag-inject.cjs stamps it as run:<id>
 
 # EXIT trap cleans the spinlock AND finishes the manifest, preserving the final
 # status/exit code: failed (exit 1) when any stage failed, else succeeded.

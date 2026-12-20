@@ -163,7 +163,7 @@ while IFS= read -r gitdir; do
     fm {next}
     /^```/ {cb=!cb; next}
     cb {next}
-    /^[#!\[<]/ {next}
+    /^[[:space:]]*[#!\[<]/ {next}
     started && !NF {exit}
     NF {print; started=1}
   ' "$repo/README.md" 2>/dev/null | tr '\n' ' ' | head -c 300 | flatten_links || true)"
@@ -203,7 +203,8 @@ while IFS= read -r gitdir; do
   # last-commit/timestamp and changes every scan, so git-log on the whole file
   # can't distinguish "regenerated" from "a human actually edited the manual note".
   new_hash="$(printf '%s' "$manual_body" | shasum -a 256 | cut -d' ' -f1)"
-  if [[ $new_hash == "$old_hash" && -n $old_reviewed ]]; then
+  manual_prose="$(printf '%s\n' "$manual_body" | sed "1,/$MARKER/d" | tr -d '[:space:]')"
+  if [[ -n $manual_prose && $new_hash == "$old_hash" && -n $old_reviewed ]]; then
     manual_reviewed="$old_reviewed"
   else
     manual_reviewed="$(date +%F)"
@@ -427,7 +428,7 @@ echo "atlas: ${#mcp_generated[@]} MCP servers mapped"
 # frontmatter, and only to declare the version (§12).
 {
   echo "---"
-  echo 'okf_version: "0.2"'
+  echo 'okf_version: "0.3"'
   echo "---"
   echo
   echo "# Atlas — Repo Index"

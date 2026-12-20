@@ -286,7 +286,7 @@ cmd_run() {
   fi
 
   set +e
-  "$@"
+  ATLAS_RUN_ID="$run_id" "$@"
   local rc=$?
   set -e
   if ((rc == 0)); then
