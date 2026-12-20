@@ -102,6 +102,7 @@ fi
 # warn instead of silently trusting a tool whose output shape may have changed.
 mkdir -p "$root/.tool-pins"
 for tool in gitnexus openwiki codealmanac; do
+  [[ "$tool" == openwiki && ${ATLAS_OPENWIKI:-} != 1 ]] && continue
   if [[ "$tool" == openwiki ]]; then
     # openwiki has no --version flag; read the pinned install.
     installed="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$HOME/.local/lib/node_modules/openwiki/package.json" 2>/dev/null || true)"
@@ -192,7 +193,7 @@ fi
 # openwiki/ on line 10 and froze the wiki in all nine onboarded repos for three
 # to five weeks -- see fix(cascade) 49d6c98, which makes the cascade verify the
 # stage instead of trusting that exit code.
-if [[ ! -f "$repo/.openwikiignore" ]]; then
+if [[ ${ATLAS_OPENWIKI:-} == 1 && ! -f "$repo/.openwikiignore" ]]; then
   cat > "$repo/.openwikiignore" <<'IGNORE'
 node_modules/
 __pycache__/
@@ -229,7 +230,9 @@ fi
 # 3. wiki generation — needs the LLM proxy; failure is a warning, not fatal:
 #    the entity doc (step 5) is the onboard exit criterion, the wiki catches up
 #    on the next commit's cascade.
-if command -v openwiki >/dev/null; then
+if [[ ${ATLAS_OPENWIKI:-} != 1 ]]; then
+  echo "onboard: openwiki off (opt in with ATLAS_OPENWIKI=1)"
+elif command -v openwiki >/dev/null; then
   mode=--init; [[ -d "$repo/openwiki" ]] && mode=--update
   if (source "$root/scripts/openwiki-llm-env.sh" "$repo" \
       && cd "$repo" \

@@ -6,6 +6,7 @@
 # prose, so the human review stays. Private/unknown: nothing can be published, so
 # the tree is committed instead of left dirty for the next agent session.
 set -uo pipefail
+export ATLAS_OPENWIKI=1
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sandbox="$(mktemp -d)"
 # Repo names carry the sandbox suffix because the cascade's spinlock lives in

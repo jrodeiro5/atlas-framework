@@ -94,7 +94,7 @@ flowchart LR
 ```
 
 `with-wiki-lock.sh` holds a machine-wide lock so concurrent local generations never
-contend for the LLM stack. `openwiki-llm-env.sh` picks the provider per repo
+contend for the LLM stack. The OpenWiki stage is opt-in (`ATLAS_OPENWIKI=1`). `openwiki-llm-env.sh` picks the provider per repo
 visibility: public → proxy model `$ATLAS_MODEL_PUBLIC`, private → proxy model
 `$ATLAS_MODEL_PRIVATE`. Proxy down for a private repo → generation refused (loudly,
 to `fallback.log`). Proxy down for a public repo → the optional

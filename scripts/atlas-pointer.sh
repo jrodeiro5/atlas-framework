@@ -117,7 +117,7 @@ fi
 # Converting deletes a file, so three conditions must all hold first:
 #   1. CLAUDE.md is a regular file — with the inverted convention (CLAUDE.md ->
 #      AGENTS.md) both paths read the same bytes, so the loss check passes on a
-#      pair that would become a symlink loop (media-tools, 2026-09-18);
+#      pair that would become a symlink loop (seen 2026-09-18);
 #   2. every non-blank line of AGENTS.md already appears in CLAUDE.md, so the
 #      symlink cannot lose content;
 #   3. git tracks it, so the conversion is undoable with
@@ -133,8 +133,8 @@ fi
 #
 # The OPENWIKI block is left out of condition 2 when CLAUDE.md carries its own:
 # openwiki rewrites that block in AGENTS.md alone, so a newer wording there made
-# the pair read as "has unique lines" forever (2026-10-07: addocu, OmniZenit,
-# y-combinator-scraper). It is generated, and through the symlink the next
+# the pair read as "has unique lines" forever (2026-10-07: three repos).
+# It is generated, and through the symlink the next
 # openwiki run refreshes the copy in CLAUDE.md.
 a="$repo/AGENTS.md"
 if [[ -f $a && ! -L $a ]]; then

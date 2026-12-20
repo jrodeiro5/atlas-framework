@@ -9,6 +9,7 @@
 # the symlink for the duration of the stage and splices the real block back into
 # CLAUDE.md, which is canonical here.
 set -euo pipefail
+export ATLAS_OPENWIKI=1
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sandbox="$(mktemp -d)"
@@ -192,7 +193,7 @@ run_cascade "$repo"
 check "failed openwiki: AGENTS.md symlink restored" \
   "CLAUDE.md" "$(readlink "$repo/AGENTS.md" 2>/dev/null || echo MISSING)"
 # openwiki scaffolds the workflow before it fails, so a success-only delete
-# left it to be committed and run in the cloud (hp_laptop_ops 90c0a39).
+# left it to be committed and run in the cloud (seen in one repo).
 check "failed openwiki: scaffolded GHA workflow deleted anyway" \
   "no" "$([[ -f "$repo/.github/workflows/openwiki-update.yml" ]] && echo yes || echo no)"
 
@@ -454,7 +455,7 @@ check "other failure: openwiki not retried" "1" "$(wc -l <"$sandbox/ow-calls" | 
 
 # --- case: an interrupted --init is resumed as --init --------------------------
 # openwiki refuses an --update while an init run is persisted, so a cascade that
-# always passed --update failed that repo forever (hp_laptop_ops, 2026-09-22).
+# always passed --update failed that repo forever (2026-09-22).
 cat >"$sandbox/bin/openwiki" <<'STUB'
 #!/bin/bash
 [[ "${1:-}" == code ]] && printf '%s\n' "$2" >"$SANDBOX/ow-mode"

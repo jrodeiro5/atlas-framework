@@ -73,6 +73,8 @@ export GIT_CONFIG_NOSYSTEM=1
 # launchd daemon — which runs outside this sandbox with the real HOME/PATH and
 # spawns agents that read production secrets. Stubs cannot reach it; only this can.
 export ATLAS_SKIP_ROBOREV=1
+# the suite exercises the opt-in OpenWiki stage; 3d covers the default
+export ATLAS_OPENWIKI=1
 
 cd "$repo"
 git init -q
@@ -142,6 +144,13 @@ ATLAS_LITELLM_KEY=test ATLAS_OPENWIKI_WINDOW_END=24 "$root/scripts/atlas-openwik
 [[ ! -f $marker ]] || fail "nightly drain left the marker behind"
 [[ -f $entity ]] || fail "cascade lost entity doc"
 echo "ok: cascade"
+
+# default: no OpenWiki, neither run nor marked pending
+ow_before="$(grep -c "openwiki code" "$calls" || true)"
+env -u ATLAS_OPENWIKI "$root/scripts/atlas-cascade.sh" "$repo" >"$sandbox/off.log" 2>&1
+grep -q "openwiki: off" "$sandbox/off.log" || fail "cascade ran the openwiki stage without opt-in"
+[[ "$(grep -c "openwiki code" "$calls" || true)" == "$ow_before" ]] || fail "openwiki called without opt-in"
+echo "ok: openwiki opt-in"
 
 # --- 3b. cascade run leaves a terminal openwiki/cascade manifest ---
 manifest=""

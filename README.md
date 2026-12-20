@@ -42,7 +42,7 @@ Versions are the ones atlas is tested with. Only the first block is required.
 | [gh](https://cli.github.com) | 2.103 | repo visibility (LLM routing) and CI status in entity docs |
 | git, jq | any recent | scans |
 | [GitNexus](https://github.com/abhigyanpatwari/GitNexus) | 1.6.12 | code graph in the cascade (**PolyForm Noncommercial**, see [THIRD_PARTY.md](THIRD_PARTY.md)) |
-| [OpenWiki](https://github.com/langchain-ai/openwiki) + node 22 at `~/.local/bin/node` | 0.9.0 | narrative wiki per repo (needs an LLM) |
+| [OpenWiki](https://github.com/langchain-ai/openwiki) + node 22 at `~/.local/bin/node` | 0.9.0 | optional, `ATLAS_OPENWIKI=1`: narrative wiki per repo (needs an LLM) |
 | [CodeAlmanac](https://github.com/AlmanacCode/codealmanac) | 0.4.7 | decisions/pitfalls mined from agent transcripts |
 | [LiteLLM](https://github.com/BerriAI/litellm) proxy | any | the LLM endpoint OpenWiki talks to |
 | [pass](https://www.passwordstore.org) | 1.7 | where API keys come from (never literals) |
@@ -85,6 +85,10 @@ A rebuild reloads whatever it declares, so stop a job by removing its block, not
 with `launchctl disable`.
 
 ## LLM configuration
+
+OpenWiki is **off by default**: `export ATLAS_OPENWIKI=1` to turn it on (see
+[CHANGELOG](CHANGELOG.md)).
+Without it nothing in the cascade calls an LLM.
 
 Only OpenWiki uses an LLM. `scripts/openwiki-llm-env.sh` routes by **repo visibility**
 (checked with `gh`); unknown visibility counts as private.
@@ -139,7 +143,7 @@ Entity schema: [docs/entity-model.md](docs/entity-model.md).
 
 - **Entity doc** — one markdown file per repo/service/harness under `~/wiki/atlas/`.
 - **OKF** — the frontmatter format the entity docs follow (type, title, description, links).
-- **Cascade** — the post-commit chain: `gitnexus analyze` → OpenWiki → `repo-atlas.sh` → `qmd update`.
+- **Cascade** — the post-commit chain: `gitnexus analyze` → OpenWiki (opt-in) → `repo-atlas.sh` → `qmd update`.
 - **Bundle** — the whole `~/wiki/atlas/` tree.
 - **Run ledger** — one JSON manifest per atlas run, for "what is atlas doing right now".
 

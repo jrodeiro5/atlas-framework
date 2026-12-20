@@ -52,5 +52,5 @@ git -C "$repo" show "HEAD:$rel" 2>/dev/null | strip >"$tmp/head"
 strip <"$repo/$rel" >"$tmp/work"
 
 # -B, not cmp: stripping a block leaves blank lines behind, and rudel and
-# gcp-gws-control differ from HEAD by whitespace alone. Only non-blank is an edit.
+# one repo differed from HEAD by whitespace alone. Only non-blank is an edit.
 diff -qB "$tmp/head" "$tmp/work" >/dev/null && exit 0 || exit 1

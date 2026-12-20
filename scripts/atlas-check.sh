@@ -52,7 +52,7 @@ fi
 # Entire), and every hook degrades to `else :` when it stops resolving — a
 # brew upgrade silences capture without failing anything. Guard the pin, not PATH,
 # in every repo with Entire enabled, not just the shared dir: a repo with its own
-# .git/hooks is invisible from here. Caught 2026-11-17: auto-knowledge-vault's
+# .git/hooks is invisible from here. Caught 2026-11-17: one repo's
 # hooks pinned Caskroom/entire/0.13.2 after the 0.13.4 upgrade, 23 commits lost.
 # A Caskroom pin resolves today and dies on the next upgrade: fail it now.
 bad_pin=() root_pins=0
@@ -102,7 +102,9 @@ ow_bin="$(command -v openwiki || true)"
 ow_node="$(sed -n 's|^exec "\{0,1\}\([^" ]*node\)".\{0,1\}.*|\1|p' "$ow_bin" 2>/dev/null | head -1)"
 ow_node="${ow_node//\$HOME/$HOME}"
 ow_mod="$HOME/.local/lib/node_modules/openwiki/node_modules/better-sqlite3"
-if [[ -x $ow_node ]] && "$ow_node" -e "require('$ow_mod')" 2>/dev/null; then
+if [[ ${ATLAS_OPENWIKI:-} != 1 ]]; then
+  note "openwiki off (ATLAS_OPENWIKI unset), pin not checked"
+elif [[ -x $ow_node ]] && "$ow_node" -e "require('$ow_mod')" 2>/dev/null; then
   pass "openwiki pinned to $("$ow_node" -v), which loads its native modules"
 else
   fail "openwiki not ABI-pinned — cascade's openwiki stage will die on dlopen: ln -sfn $root/scripts/openwiki-pinned.sh ~/.local/bin/openwiki"
@@ -134,7 +136,7 @@ missing=0
 
 # ...and every onboarded repo must have generated narrative (openwiki/) or
 # mined knowledge (almanac/) — with neither, the repo is invisible to qmd.
-# Caught 2026-08-16: 8 onboarded repos (OmniZenit, personal-brand-audit, ...)
+# Caught 2026-08-16: 8 onboarded repos (all dormant since before the cascade)
 # had a last commit predating the cascade, so openwiki/ was never generated
 # and the coverage checks above still passed. The cascade only fires on
 # post-commit, so onboarding without a backfill run leaves a silent gap.
@@ -145,8 +147,12 @@ while IFS= read -r g; do
   [[ "$(git -C "$r" config core.hooksPath 2>/dev/null)" == "$root/hooks" ]] || continue
   [[ -d "$r/openwiki" || -d "$r/almanac" ]] || no_docs+=("$(basename "$r")")
 done < <(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null)
+if [[ ${ATLAS_OPENWIKI:-} != 1 ]] && ! command -v codealmanac >/dev/null; then
+  note "no narrative generator enabled, per-repo coverage not checked"
+else
 ((${#no_docs[@]})) && fail "onboarded but invisible to qmd (run: $root/scripts/atlas-cascade.sh <repo>): ${no_docs[*]}" \
   || pass "every onboarded repo has openwiki/ or almanac/"
+fi
 
 # ...and every onboarded repo's CLAUDE.md must carry the atlas back-reference.
 # Without it the wiki is invisible from inside the repo: an agent reading the
@@ -274,7 +280,7 @@ if command -v qmd >/dev/null; then
   # the machine map is indexed
   # 'agent-claude-skills' was renamed: skills are canonical in ~/.agents/skills
   # ('agent-skills-hub'); ~/.claude/skills is a symlink farm into it.
-  for c in atlas repo-almanac repo-openwiki agent-skills-hub; do
+  for c in atlas repo-almanac $([[ ${ATLAS_OPENWIKI:-} == 1 ]] && echo repo-openwiki) agent-skills-hub; do
     n="$(qmd ls "$c" 2>/dev/null | wc -l | tr -d ' ')"
     ((n > 0)) && pass "qmd collection '$c': $n files" \
       || fail "qmd collection '$c' empty or missing (see ~/.config/qmd/index.yml)"
@@ -291,6 +297,7 @@ else
   fail "qmd not installed"
 fi
 
+if [[ ${ATLAS_OPENWIKI:-} == 1 ]]; then
 echo "== wiki truncation"
 # The preload caps openwiki's generation (litellm-tag-inject.cjs). A capped call
 # is a wiki page cut in half, and it is silent: openwiki streams, so nothing in
@@ -345,6 +352,7 @@ PY
       [[ -n $repo ]] && note "$repo: $n openwiki page(s) hit the ${cap}-token cap in 7d (trend only — verdict is the fence scan above)"
     done <<< "$trunc"
   fi
+fi
 fi
 
 echo

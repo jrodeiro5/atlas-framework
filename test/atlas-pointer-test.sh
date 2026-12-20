@@ -164,7 +164,7 @@ git -C "$r" add -A && git -C "$r" -c user.email=t@t -c user.name=t commit -qm in
 
 # --- 9. inverted convention: CLAUDE.md -> AGENTS.md is left alone -------------
 # Both paths then read the same bytes, so a loss check alone says "adopt", and
-# adopting points AGENTS.md back at CLAUDE.md: a symlink loop (media-tools,
+# adopting points AGENTS.md back at CLAUDE.md: a symlink loop (one repo,
 # 2026-09-18, "too many levels of symbolic links").
 r="$tmp/inverted"; mkdir -p "$r"
 printf '# agents\n\nReal content.\n' > "$r/AGENTS.md"

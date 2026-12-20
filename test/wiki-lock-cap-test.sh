@@ -8,6 +8,7 @@
 # The budget must not be spent by the queue: a run that waits three hours for the
 # lock has used none of its own time yet.
 set -uo pipefail
+export ATLAS_OPENWIKI=1
 root="$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd)"
 lockcmd="$root/scripts/with-wiki-lock.sh"
 

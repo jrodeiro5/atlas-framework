@@ -57,7 +57,7 @@ const RETRY_MS = process.env.ATLAS_GUARD_RETRY_MS
 // The socket one has no response at all: fetch throws. The proxy's uvicorn runs
 // with the default `timeout_keep_alive = 5` (measured 2026-08-19), so an
 // idle pooled connection is closed server-side after 5 s. openwiki does minutes
-// of local work between generations -- OmniZenit's fatal gap was 235 s -- and
+// of local work between generations -- the fatal gap was 235 s -- and
 // undici then writes to a socket the server already closed. Nothing reaches the
 // proxy, so nothing is logged anywhere, which is exactly the unexplained
 // `terminated` error.

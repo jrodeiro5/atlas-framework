@@ -13,6 +13,9 @@ pending="${ATLAS_STATE_DIR:-$HOME/.local/state/atlas}/openwiki-pending"
 # upgrade path is to skip when the repo's last run took longer than what is left.
 end_hour="${ATLAS_OPENWIKI_WINDOW_END:-7}"
 
+# Scheduling this script is itself the opt-in.
+export ATLAS_OPENWIKI=1
+
 # launchd does not source ~/.zshrc, where the virtual key is exported from pass.
 export ATLAS_LITELLM_KEY="${ATLAS_LITELLM_KEY:-$(pass show litellm/atlas-key 2>/dev/null)}"
 

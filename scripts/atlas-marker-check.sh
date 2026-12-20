@@ -9,7 +9,7 @@
 # land on one inode, the shorter content covers the head of the longer, and the
 # longer one's tail survives: a beheaded sentence plus one extra end marker.
 # The surviving tail is a constant 523 bytes (the fixed size gap between the two
-# snippets openwiki generates), measured identical in atlas and media-tools,
+# snippets openwiki generates), measured identical across repos,
 # files of different lengths — which is what rules out a random interleaving.
 #
 # Four repos were found torn on 2026-09-06, three of them already committed:
@@ -18,7 +18,7 @@
 # failed a gate: atlas-check.sh only grepped for the presence of atlas:start,
 # and atlas-pointer.sh's refusal to touch a torn file goes to cascade.log.
 # The refusal is also permanent, so a torn block never refreshes again —
-# media-tools accumulated five tails that way.
+# one repo accumulated five tails that way.
 set -uo pipefail
 root="${1:-$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd)}"
 torn=()

@@ -41,7 +41,7 @@ fi
 # atlas-openwiki-nightly.sh generate it in the night window. A day of commits is
 # one marker, so one run.
 pending="${ATLAS_STATE_DIR:-$HOME/.local/state/atlas}/openwiki-pending"
-mkdir -p "$pending" && printf '%s\n' "$repo" >"$pending/$(basename "$repo")"
+[[ ${ATLAS_OPENWIKI:-} == 1 ]] && mkdir -p "$pending" && printf '%s\n' "$repo" >"$pending/$(basename "$repo")"
 # caffeinate -i: cascade must survive idle sleep (pilot died to Idle Sleep 2026-07-19)
 ATLAS_OPENWIKI_DEFER=1 nohup caffeinate -i "$here/../scripts/atlas-cascade.sh" "$repo" >>"$HOME/wiki/atlas/cascade.log" 2>&1 &
 exit 0

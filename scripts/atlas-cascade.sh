@@ -1,6 +1,6 @@
 #!/bin/bash
 # atlas-cascade.sh <repo> — post-commit refresh chain:
-#   gitnexus analyze → openwiki code --update (wiki-locked) → repo-atlas.sh (ends in qmd update)
+#   gitnexus analyze → openwiki code --update (opt-in ATLAS_OPENWIKI=1, wiki-locked) → repo-atlas.sh (ends in qmd update)
 # Runs in background from hooks/post-commit. No set -e: one failed stage must not
 # kill the rest — every stage logs and the chain continues.
 set -uo pipefail
@@ -120,7 +120,9 @@ else
   log "gitnexus: not installed, skipped"
 fi
 
-if [[ ${ATLAS_OPENWIKI_DEFER:-} == 1 ]]; then
+if [[ ${ATLAS_OPENWIKI:-} != 1 ]]; then
+  log "openwiki: off (opt in with ATLAS_OPENWIKI=1)"
+elif [[ ${ATLAS_OPENWIKI_DEFER:-} == 1 ]]; then
   # post-commit marked the repo pending; atlas-openwiki-nightly.sh runs this stage
   log "openwiki: deferred to the nightly window"
 elif command -v openwiki >/dev/null; then
@@ -166,7 +168,7 @@ elif command -v openwiki >/dev/null; then
     "$repo/openwiki/.last-update.json" 2>/dev/null | grep -o '[0-9a-f]\{7,\}' || true)"
   # openwiki only resumes an interrupted run in its own mode (repository-run.js
   # resumeRepositoryRun); a stranded --init failed every --update after it
-  # (hp_laptop_ops, 6/6 since 2026-09-22). Resume what is there.
+  # (one repo, 6/6 runs). Resume what is there.
   ow_mode=--update
   grep -q '"mode"[[:space:]]*:[[:space:]]*"init"' "$repo/openwiki/.run.json" 2>/dev/null && ow_mode=--init
   # subshell isolates the env script's exports and its set -euo pipefail
@@ -200,7 +202,7 @@ elif command -v openwiki >/dev/null; then
   # generates in the cloud on openwiki's vendor default model, bypassing
   # openwiki-llm-env.sh entirely — which is how private repos would leave the
   # machine. Delete it every run, failed ones included: it is scaffolded before
-  # the LLM is ever called (hp_laptop_ops committed it in 90c0a39).
+  # the LLM is ever called (one repo had already committed it).
   rm -f "$repo/.github/workflows/openwiki-update.yml"
   if (( ow_rc == 0 )); then
     # `2>&1 >"$out"` in that order: stderr to the pipe, then stdout to its
@@ -248,8 +250,8 @@ elif command -v openwiki >/dev/null; then
       # restored and skipped, and one skipped page makes openwiki stamp the whole
       # run `interrupted` at the head it started from and exit 0
       # (repository-run.js finishRepositoryRun). That read as "wrote nothing"
-      # while the run had regenerated every other page: 13 of 14 in addocu-pro,
-      # 8 of 9 in rudel (2026-10-10/11). The only place it says so is stdout.
+      # while the run had regenerated every other page: 13 of 14 in one repo,
+      # 8 of 9 in another (2026-10-10/11). The only place it says so is stdout.
       ow_skipped="$(sed -n 's/ was restored after its worker exited without submitting.*//p' "$out" | tr '\n' ' ')"
       if (( ! wiki_fresh )) && [[ -n $ow_skipped ]]; then
         logfail "openwiki: partial run, page worker(s) ended without submit_page, skipped: $ow_skipped"
