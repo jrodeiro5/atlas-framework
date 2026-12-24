@@ -1,77 +1,135 @@
-<p align="center"><img src="assets/logo.svg" alt="atlas" height="96"></p>
+<div align="center">
+
+<img src="assets/logo.svg" alt="atlas" height="112">
 
 # atlas
 
-A self-documenting map of your machine for AI agents. Every repo, agent harness,
-MCP server and launchd service becomes a markdown entity in `~/wiki/atlas/`,
-searchable with `qmd` and linked as a graph. Git hooks and launchd jobs keep it
-current; you write zero docs.
+**A self-documenting map of your machine for AI agents.**
 
-**This repo = code and design. `~/wiki/atlas/` = generated output (data).**
-Full design with C4/mermaid diagrams: [ARCHITECTURE.md](ARCHITECTURE.md).
+Every repo, service, MCP server and accepted ADR becomes a markdown file in `~/wiki/atlas/`.<br>
+Git hooks and `launchd` jobs keep it fresh; you write zero glue docs.
 
-> **Opinionated, macOS-only.** atlas assumes repos live under `~/dev/<category>/<repo>`,
-> writes its bundle to `~/wiki/atlas/`, and schedules work with launchd. These paths
-> are hardcoded on purpose. Making them configurable is possible but not done.
+[![Release](https://img.shields.io/github/v/release/jrodeiro5/atlas-framework?color=0D9488)](https://github.com/jrodeiro5/atlas-framework/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0D9488)](LICENSE)
+![Platform: macOS](https://img.shields.io/badge/platform-macOS-334155)
+![Stack: Bash + Python 3.11+](https://img.shields.io/badge/stack-Bash%20%2B%20Python%203.11%2B-334155)
+
+[Quick start](#quick-start) · [What you get](#what-you-get) · [Commands](#commands) · [Publish gate](#public-vs-private-publish-gate) · [Architecture](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
+
+<img src="assets/hero.svg" alt="Atlas maps local repos, ADRs, and GitHub posture into a searchable OKF graph and enforces public/private publish gates" width="100%">
+
+</div>
+
+> **Opinionated, macOS-only, zero LLM by default.** Atlas assumes repos live under
+> `~/dev/<category>/<repo>`, writes generated entity docs to `~/wiki/atlas/`, and
+> schedules periodic scans with `launchd`. This repo is code and design;
+> `~/wiki/atlas/` is generated output.
+
+## What you get
+
+| | |
+|---|---|
+| **OKF v0.3 entity graph** | One markdown doc per repo, agent harness, MCP server and launchd service under `~/wiki/atlas/`, indexed by `qmd`. |
+| **ADR & lesson folding** | Accepted ADRs (`docs/adr/*.md`) and repo lessons (`docs/lessons/*.md`) fold straight into each entity doc — no LLM, no external mining daemon. |
+| **Worktree-safe git hooks** | Shared `pre-commit` (fail-closed `prek` + `gitleaks`), `pre-push` (chains repo-local hooks), and `post-commit` cascade that keeps linked worktrees strictly read-only. |
+| **Repository baseline check** | Verifies the 5 tracked root files (`CLAUDE.md`, relative `AGENTS.md -> CLAUDE.md`, `README.md`, `ARCHITECTURE.md`, `.pre-commit-config.yaml`) without seeding empty placeholders. |
+| **Public vs private publish gate** | `atlas publish-gate` blocks public pushes missing the baseline, leaking `$HOME` paths, or carrying `.entire/`, while keeping private repos low-friction. |
+| **Local GitHub entity graph** | `atlas github` stores `gh api` + `gh secure status` snapshots in a local SQLite database for offline `audit`, `lose`, `diff` and `<50ms` posture lookups. |
+
+## Quick start
+
+```bash
+# 1. Install
+git clone https://github.com/jrodeiro5/atlas-framework ~/dev/infra/atlas
+ln -s ~/dev/infra/atlas/bin/atlas ~/.local/bin/atlas
+
+# 2. Run your first scan (no LLM required)
+atlas scan
+atlas status
+
+# 3. Onboard a repo and check fleet drift
+atlas onboard ~/dev/<category>/<repo>
+atlas check
+```
+
+Onboarding is reversible at any time:
+
+```bash
+atlas onboard ~/dev/<category>/<repo> --undo
+```
+
+## How it fits together
 
 ```mermaid
 flowchart LR
-    src["Sources<br/>repos · config dirs · transcripts"] --> ra["repo-atlas.sh<br/>OKF entity scan (no LLM)"]
-    src --> ca["CodeAlmanac<br/>transcript mining"]
-    src --> ow["OpenWiki<br/>narrative generation (LLM)"]
-    src --> gn["GitNexus<br/>code graph: analyze + MCP"]
-    ra --> ent["~/wiki/atlas/<br/>one OKF entity per repo/config"]
-    ca --> alm["almanac/ per repo"]
-    ow --> owd["openwiki/ per repo"]
-    ent --> qmd["qmd search"]
-    alm --> qmd
-    owd --> qmd
-    gn --> mcp["query/context/impact/trace"]
-    qmd --> use["Consumption<br/>agents + humans"]
-    mcp --> use
+    src["Local repos & configs<br/>~/dev · docs/adr · docs/lessons"] --> scan["atlas scan<br/>OKF v0.3 entity docs"]
+    gh["GitHub API + gh secure"] --> ghdb["atlas github<br/>local SQLite snapshots"]
+    scan --> wiki["~/wiki/atlas/<br/>markdown graph"]
+    wiki --> qmd["qmd search"]
+    ghdb --> gate["atlas publish-gate<br/>public vs private rules"]
+    hooks["Shared git hooks<br/>pre-commit · pre-push · cascade"] --> gate
+    qmd --> agents["AI coding agents & humans"]
+    gate --> agents
 ```
 
-## Requirements
+Full C4 design and invariants: [ARCHITECTURE.md](ARCHITECTURE.md) · Entity schema: [docs/entity-model.md](docs/entity-model.md).
 
-Versions are the ones atlas is tested with. Only the first block is required.
+## Commands
 
-| Tool | Version | Needed for |
+| Command | What it does |
+|---|---|
+| `atlas scan` / `atlas services` | Regenerate `~/wiki/atlas/` repo, harness, MCP and launchd entity docs (`qmd update`). |
+| `atlas onboard <repo>` | Wire shared `hooksPath`, `CLAUDE.md`/`AGENTS.md` pointer, `.pre-commit-config.yaml`, and report baseline gaps. |
+| `atlas check` | Read-only drift gate: wiring, freshness, markers, secret gates, entity graph, runs. Exit `1` on any FAIL. |
+| `atlas publish-gate [repo]` | Pre-publish gate distinguishing public/unknown (strict) vs private (low-friction) repos. |
+| `atlas github scan\|audit\|lose\|diff\|posture` | Local SQLite graph of GitHub repos, access permissions and `gh secure` posture. |
+| `atlas spec list\|check\|impact` | Validate repository-owned behavior contracts (`docs/specs/*.md` + `REQUIREMENTS.md`). |
+| `atlas pr-evidence [range]` | Read-only PR evidence combining `sem certify`, `ripwire --quality-delta` and `agent-strace` (Entire). |
+| `atlas graph-check` / `atlas friction` | Audit OKF graph edges and recurring errors seen in `deja` sessions. |
+
+Run `atlas help` for the full command list.
+
+## Public vs private publish gate
+
+`atlas publish-gate` resolves visibility from the local `github-graph.db` snapshot first (`<50ms`), falling back to `gh repo view`, and treats unknown visibility as **public** (fail-closed):
+
+| Check | Public (or unknown) | Private |
 |---|---|---|
-| macOS + launchd, python3, bash 4+ (Homebrew) | tested on macOS 26, bash 5 | everything; `repo-atlas.sh` needs bash 4+, the rest runs on `/bin/bash` 3.2 |
-| [qmd](https://github.com/tobi/qmd) | 2.8.3 | search index over the bundle |
-| [gh](https://cli.github.com) | 2.103 | repo visibility (LLM routing) and CI status in entity docs |
-| git, jq | any recent | scans |
-| [GitNexus](https://github.com/abhigyanpatwari/GitNexus) | 1.6.12 | code graph in the cascade (**PolyForm Noncommercial**, see [THIRD_PARTY.md](THIRD_PARTY.md)) |
-| [OpenWiki](https://github.com/langchain-ai/openwiki) + node 22 at `~/.local/bin/node` | 0.9.0 | optional, `ATLAS_OPENWIKI=1`: narrative wiki per repo (needs an LLM) |
-| [CodeAlmanac](https://github.com/AlmanacCode/codealmanac) | 0.4.7 | decisions/pitfalls mined from agent transcripts |
-| [LiteLLM](https://github.com/BerriAI/litellm) proxy | any | the LLM endpoint OpenWiki talks to |
-| [pass](https://www.passwordstore.org) | 1.7 | where API keys come from (never literals) |
-| [gitleaks](https://github.com/gitleaks/gitleaks), [prek](https://github.com/j178/prek) | 8.30 / 0.5 | pre-commit gate |
-| [Entire](https://github.com/entireio/cli) | 0.13 | optional session checkpoints; hooks are no-ops unless a repo enables it |
-| [deja](https://github.com/Giammarco-Ferranti/deja) | 0.24 | optional, `atlas friction` only |
+| `prek run --all-files` (secrets + lint) | **Blocks** | **Blocks** |
+| 5-file tracked repository baseline | **Blocks** | Advisory `WARN` (`--strict` blocks) |
+| `.entire/` session capture | **Blocks** if present | **Blocks** unless `push_sessions: false` and `telemetry: false` |
+| Local `$HOME` path in root docs | **Blocks** | — *(warns on third-party repos carrying local pointer)* |
+| `gh secure` / branch protection posture | Advisory `WARN` | — |
+| `ripwire . --quality-delta` | Advisory `WARN` | Advisory `WARN` |
 
-Pinned versions the onboard step checks for drift: [.tool-pins/](.tool-pins).
+<details>
+<summary><b>Requirements &amp; optional integrations</b></summary>
 
-## Install
+Only the first four rows are required.
 
-```bash
-git clone https://github.com/jrodeiro5/atlas-framework ~/dev/infra/atlas
-ln -s ~/dev/infra/atlas/bin/atlas ~/.local/bin/atlas
-atlas scan            # first scan, no LLM: writes ~/wiki/atlas/repos/*.md
-atlas status
-```
+| Tool | Needed for |
+|---|---|
+| macOS + `launchd`, Python 3.11+, Bash 4+ (Homebrew) | Core scripts (`repo-atlas.sh` needs Bash 4+; hooks run on `/bin/bash` 3.2) |
+| `git`, `jq` | Scans and hooks |
+| [qmd](https://github.com/tobi/qmd) | Hybrid search index over `~/wiki/atlas/` |
+| [gh](https://cli.github.com) | Visibility routing, CI workflows and `atlas github` |
+| [gitleaks](https://github.com/gitleaks/gitleaks), [prek](https://github.com/j178/prek) | Fail-closed pre-commit secret gate |
+| [gh-secure](https://github.com/GitHubSecurityLab/gh-secure) | Optional posture checks inside `atlas github scan --with-secure` |
+| [Entire](https://github.com/entireio/cli) | Optional local-only session checkpoints in private repos |
+| [sem](https://github.com/Ataraxy-Labs/sem), `ripwire`, `agent-strace` | Optional read-only PR evidence (`atlas pr-evidence`) |
+| [OpenWiki](https://github.com/langchain-ai/openwiki) + LiteLLM proxy | Opt-in (`ATLAS_OPENWIKI=1`) narrative wiki generation |
+| [deja](https://github.com/Giammarco-Ferranti/deja) | Optional `atlas friction` |
 
-Read what `atlas scan` wrote before wiring anything automatic.
+Pinned versions checked for drift: [.tool-pins/](.tool-pins).
 
-Then onboard repos one at a time. Onboarding sets `core.hooksPath` to this repo's
-`hooks/`, so every commit in that repo starts the cascade in the background:
+</details>
 
-```bash
-atlas onboard ~/dev/<category>/<repo>
-atlas onboard ~/dev/<category>/<repo> --undo   # reversible
-```
+<details>
+<summary><b>Scheduled scans (launchd) &amp; optional OpenWiki LLM routing</b></summary>
 
-Scheduled scans (optional). The plists carry `__HOME__`/`__ATLAS__` placeholders:
+### Scheduled scans
+
+The plists under `launchd/` carry `__HOME__`/`__ATLAS__` placeholders:
 
 ```bash
 for p in launchd/*.plist; do
@@ -80,72 +138,38 @@ for p in launchd/*.plist; do
 done
 ```
 
-nix-darwin users: declare the same three jobs as `launchd.user.agents` instead.
-A rebuild reloads whatever it declares, so stop a job by removing its block, not
-with `launchctl disable`.
+### Optional OpenWiki LLM routing
 
-## LLM configuration
-
-OpenWiki is **off by default**: `export ATLAS_OPENWIKI=1` to turn it on (see
-[CHANGELOG](CHANGELOG.md)).
-Without it nothing in the cascade calls an LLM.
-
-Only OpenWiki uses an LLM. `scripts/openwiki-llm-env.sh` routes by **repo visibility**
-(checked with `gh`); unknown visibility counts as private.
+OpenWiki is **off by default** (`export ATLAS_OPENWIKI=1` to enable). Without it, nothing in the cascade calls an LLM.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ATLAS_LLM_URL` | `http://localhost:4000` | LiteLLM (or any OpenAI-compatible) proxy |
-| `ATLAS_LITELLM_KEY` | — | proxy key; export it from `pass`, never a literal |
-| `ATLAS_MODEL_PUBLIC` | `atlas-public` | model for public repos |
-| `ATLAS_MODEL_PRIVATE` | `atlas-private` | model for private repos; point it at a local model |
-| `ATLAS_FALLBACK_URL` / `_KEY` / `_MODEL` | unset | public repos only, used when the proxy is down and all three are set |
-| `ATLAS_HOST` | `hostname -s` | host name used in service entity docs |
+| `ATLAS_LLM_URL` | `http://localhost:4000` | OpenAI-compatible proxy |
+| `ATLAS_LITELLM_KEY` | — | Proxy key (export from `pass`, never literal) |
+| `ATLAS_MODEL_PUBLIC` | `atlas-public` | Model for public repos |
+| `ATLAS_MODEL_PRIVATE` | `atlas-private` | Local model for private repos (never falls back to cloud) |
+| `ATLAS_HOST` | `hostname -s` | Host name used in service entity docs |
 
-Private repo with the proxy down: generation is **refused**, never sent to a cloud
-fallback. Make sure your proxy has no global fallback for the private model either.
+</details>
 
-```bash
-export ATLAS_LITELLM_KEY=$(pass atlas/litellm-key)
-```
-
-## What it writes, and where
+<details>
+<summary><b>Where Atlas writes files</b></summary>
 
 | Path | Written by | Committed? |
 |---|---|---|
-| `~/wiki/atlas/**` | `atlas scan`, `atlas services` | not a repo; edit only below `<!-- manual -->` |
-| `<repo>/openwiki/` | OpenWiki in the cascade | private/unknown remote: auto-committed by `atlas-cascade` with an `Atlas-Cascade:` trailer. Public remote: left as a diff for you to review |
-| `<repo>/almanac/` | CodeAlmanac | by CodeAlmanac |
-| `<repo>/CLAUDE.md` `<!-- atlas:start -->` block | `atlas pointer` | same rule as `openwiki/`; text outside the markers is never touched |
-| `~/.local/state/atlas/runs/` | every run | run ledger (JSON), not in any repo |
+| `~/wiki/atlas/**` | `atlas scan`, `atlas services` | Generated output; hand-edits go below `<!-- manual -->` only |
+| `<repo>/CLAUDE.md` (`<!-- atlas:start -->` block) | `atlas pointer` | Private main checkouts only (never linked worktrees); text outside markers untouched |
+| `~/.local/share/atlas/github-graph.db` | `atlas github scan` | Local SQLite only, never committed |
+| `~/.local/state/atlas/runs/` | Every run | JSON run ledger, never committed |
 
-Bot commits use a pathspec, so nothing you have staged ends up in them.
-
-## Commands
-
-`atlas help` lists them all. The main ones: `scan`, `services`, `onboard`, `cascade`,
-`check` (read-only drift gate, exit 1 on any FAIL), `graph-check`, `status`.
+</details>
 
 ## Principles
 
-1. **Crawl, don't register:** scanners discover entities. Humans and agents only
-   annotate exceptions below a `<!-- manual -->` marker.
-2. **Frontmatter is the graph:** type + links in YAML frontmatter and plain markdown
-   links. One entity per file, stable kebab-case slug = node ID.
-3. **Agent-first output:** short pages, facts as lists. The cost of a wiki is the
-   pages an agent reads, so atlas reads fewer pages rather than shorter ones.
-4. **Generated output is never re-ingested as source:** `.openwikiignore` excludes
-   `openwiki/`, `almanac/`, `.gitnexus/`, lockfiles and `.env*`.
-
-Entity schema: [docs/entity-model.md](docs/entity-model.md).
-
-## Glossary
-
-- **Entity doc** — one markdown file per repo/service/harness under `~/wiki/atlas/`.
-- **OKF** — the frontmatter format the entity docs follow (type, title, description, links).
-- **Cascade** — the post-commit chain: `gitnexus analyze` → OpenWiki (opt-in) → `repo-atlas.sh` → `qmd update`.
-- **Bundle** — the whole `~/wiki/atlas/` tree.
-- **Run ledger** — one JSON manifest per atlas run, for "what is atlas doing right now".
+1. **Crawl, don't register:** scanners discover entities; humans only annotate exceptions below `<!-- manual -->`.
+2. **Frontmatter is the graph:** YAML frontmatter + plain markdown links. One entity per file, stable slug = node ID.
+3. **Read fewer pages, not shorter ones:** concise facts and lists beat sprawling prose.
+4. **Never mutate active feature branches:** linked worktrees stay read-only during cascades.
 
 ## Tests
 
@@ -155,5 +179,4 @@ test/run-tests.sh   # stubbed tools, fake $HOME, no network, no LLM
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Third-party tools atlas drives keep their own
-licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
+MIT — see [LICENSE](LICENSE). Third-party tools keep their own licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
