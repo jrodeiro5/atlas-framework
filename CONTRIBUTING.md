@@ -1,19 +1,27 @@
 # Contributing
 
-1. Open an issue first for anything bigger than a bug fix.
-2. Keep changes small: one new capability is one script in `scripts/` plus one
-   `case` line in `bin/atlas`.
-3. Add or update the test closest to the change in `test/`, and run the suite:
+Open an issue first if you plan a change larger than a bug fix.
 
-   ```bash
-   test/run-tests.sh
-   ```
+## Rules
 
-   Tests stub every external tool and use a fake `$HOME`; they must never touch
-   your real `~/wiki`.
-4. Scripts with `#!/bin/bash` must run on macOS bash 3.2: no `mapfile`, no
-   associative arrays, and watch `${arr[@]}` under `set -u`. Only `repo-atlas.sh`
-   (`#!/usr/bin/env bash`) may use bash 4+.
-5. Never commit a literal key, token or password.
+1. Keep `bin/atlas` as a thin dispatcher: put new logic in `scripts/` and add one `case` entry.
+2. Any script with `#!/bin/bash` has to run on macOS Bash 3.2 (no `mapfile`, no associative arrays, guard empty arrays under `set -u`). Only `scripts/repo-atlas.sh` uses Homebrew Bash 4+.
+3. Do not commit secrets, tokens or personal paths.
 
-See [CLAUDE.md](CLAUDE.md) for the project rules agents follow; they apply to humans too.
+## Tests
+
+```bash
+test/run-tests.sh              # stubbed tools, fake $HOME, no network
+test/<name>-test.sh            # single test file
+prek run --all-files           # pre-commit checks
+```
+
+Tests must never touch your real `~/wiki`.
+
+## Demo recording
+
+```bash
+vhs assets/demo.tape           # regenerates assets/demo.gif from repo root
+```
+
+See [CLAUDE.md](CLAUDE.md) for the rest of the repo notes.
