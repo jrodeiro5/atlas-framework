@@ -171,9 +171,9 @@ while IFS= read -r gitdir; do
   # listing is compared against, so both must come from this one string.
   desc="$(printf '%s' "${purpose:-No summary.}" | sed 's/\\/\\\\/g; s/"/\\"/g')"
 
-  # fold top almanac decisions/pitfalls into the
-  # entity doc. Empty for repos with no almanac/ — never fails the scan.
-  fold="$("$HERE/almanac-fold.sh" "$repo" 2>/dev/null || true)"
+  # fold accepted ADRs and repo lessons into the entity doc.
+  # Empty for repos with neither — never fails the scan.
+  fold="$("$HERE/adr-fold.sh" "$repo" 2>/dev/null || true)"
 
   wf="$(wf_table "$remote")"
   [[ -n $wf ]] && wf=$'## Workflows\n\n| workflow | last run | status | consecutive failures |\n|---|---|---|---|\n'"$wf"

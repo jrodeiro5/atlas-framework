@@ -88,9 +88,9 @@ git add . && git commit -qm init --no-verify
 # --- 1. onboard ---
 "$root/bin/atlas" onboard "$repo" >"$sandbox/onboard.log" 2>&1 || { cat "$sandbox/onboard.log"; fail "onboard exited non-zero"; }
 [[ "$(git config core.hooksPath)" == "$root/hooks" ]] || fail "hooksPath not set"
-grep -q "gitnexus analyze" "$calls" || fail "onboard did not run gitnexus analyze"
+grep -q "gitnexus analyze" "$calls" && fail "onboard ran retired gitnexus analyze" || true
 grep -q "openwiki code --init" "$calls" || fail "onboard did not run openwiki --init"
-grep -q "codealmanac init" "$calls" || fail "onboard did not run codealmanac init"
+grep -q "codealmanac init" "$calls" && fail "onboard ran retired codealmanac init" || true
 entity="$HOME/wiki/atlas/repos/$name.md"
 [[ -f $entity ]] || fail "no entity doc"
 grep -q "last-commit: $(git log -1 --format=%cs)" "$entity" || fail "entity doc stale"
@@ -270,31 +270,23 @@ echo "ok: own pre-commit chained"
 [[ -z "$(git config core.hooksPath || true)" ]] || fail "undo left hooksPath set"
 echo "ok: onboard undo"
 
-# --- 8. almanac-fold: folds decisions, skips manual/, README.md, superseded/historical ---
+# --- 8. adr-fold: folds accepted ADRs and repo lessons ---
 fold_repo="$sandbox/foldrepo"
-mkdir -p "$fold_repo/almanac/decisions" "$fold_repo/almanac/incidents" "$fold_repo/almanac/manual"
-printf -- '---\ntitle: "Chose X over Y"\nsummary: "Because Z."\n---\n\nbody\n' \
-  >"$fold_repo/almanac/decisions/d.md"
-printf -- '---\ntitle: "Decisions Index"\n---\n\nCluster index.\n' \
-  >"$fold_repo/almanac/decisions/README.md"
-printf -- '---\ntitle: "Old Decision"\n---\n\n**Superseded 2026-12-06.** Replaced.\n' \
-  >"$fold_repo/almanac/decisions/old.md"
-printf -- '---\ntitle: "Old By Frontmatter"\nstatus: superseded\nsummary: "Still says something."\n---\n\nbody\n' \
-  >"$fold_repo/almanac/decisions/old-fm.md"
-printf -- '---\ntitle: "Past Incident"\n---\n\n**Historical (2026-09).** Retired stack.\n' \
-  >"$fold_repo/almanac/incidents/past.md"
-printf -- '---\ntitle: "How To Write"\n---\n\nmanual noise\n' \
-  >"$fold_repo/almanac/manual/noise.md"
-out="$("$root/scripts/almanac-fold.sh" "$fold_repo")"
-grep -q "Chose X over Y" <<<"$out" || fail "fold dropped the decision"
-grep -q "Because Z." <<<"$out" || fail "fold dropped the summary"
-grep -q "How To Write" <<<"$out" && fail "fold leaked almanac/manual/ content"
-grep -q "Decisions Index" <<<"$out" && fail "fold leaked README.md index"
-grep -q "Old Decision" <<<"$out" && fail "fold leaked **Superseded** lead"
-grep -q "Old By Frontmatter" <<<"$out" && fail "fold leaked status: superseded"
-grep -q "Past Incident" <<<"$out" && fail "fold leaked **Historical** incident"
-[[ -z "$("$root/scripts/almanac-fold.sh" "$sandbox")" ]] || fail "fold not silent without almanac/"
-echo "ok: almanac-fold"
+mkdir -p "$fold_repo/docs/adr" "$fold_repo/docs/lessons"
+printf -- '---\ntitle: "Decision 2: Chose X over Y"\nstatus: accepted\n---\n\nbody\n' \
+  >"$fold_repo/docs/adr/0002-chose-x.md"
+printf -- '# Decisions Index\n' >"$fold_repo/docs/adr/README.md"
+printf -- '# Decision 1: Old Decision\n\n## Status\n\nSuperseded.\n' \
+  >"$fold_repo/docs/adr/0001-old.md"
+printf -- '---\ntitle: "Trap EXIT guard"\n---\n\nbody\n' \
+  >"$fold_repo/docs/lessons/exit-trap.md"
+out="$("$root/scripts/adr-fold.sh" "$fold_repo")"
+grep -q "Chose X over Y" <<<"$out" || fail "fold dropped accepted ADR"
+grep -q "Trap EXIT guard" <<<"$out" || fail "fold dropped lesson"
+grep -q "Decisions Index" <<<"$out" && fail "fold leaked README.md"
+grep -q "Old Decision" <<<"$out" && fail "fold leaked superseded ADR"
+[[ -z "$("$root/scripts/adr-fold.sh" "$sandbox")" ]] || fail "fold not silent without docs/adr or docs/lessons"
+echo "ok: adr-fold"
 
 # the tag preload is the one piece of the cascade written in JS. Any node with
 # global fetch runs it -- unlike openwiki it loads no native module, so this
@@ -307,13 +299,14 @@ node "$root/test/tag-inject-check.cjs" || fail "tag-inject check"
 # until 2026-09-06 nine of these ran only if someone remembered them by name.
 # One had been failing for a month by then (a prune fixture pinned to a date
 # that aged past the 30-day window) with nobody looking.
-for t in marker-check atlas-pointer atlas-run-state cascade-agents-symlink \
+for t in marker-check atlas-pointer atlas-run-state cascade-agents-symlink cascade-worktree \
          auto-commit \
          claims-check openwiki-llm-env repo-scan-lock run-state-pid \
          openwiki-authority \
          entity-graph-check stale-after mcp-entity friction lifted-links \
          wiki-lock-cap generated-only \
-         session-context prompt-context new-folder-claude-md byte-stable-docs; do
+         session-context prompt-context new-folder-claude-md byte-stable-docs \
+         pre-push-chain baseline-check publish-gate github-atlas pr-evidence retired-check; do
   bash "$root/test/$t-test.sh" >/dev/null 2>&1 || fail "$t-test.sh (re-run it directly for the output)"
   echo "ok: $t"
 done

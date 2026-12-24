@@ -12,7 +12,12 @@
 # rewritten; everything else in CLAUDE.md is left byte-identical.
 set -euo pipefail
 repo="$(cd "${1:?usage: atlas-pointer.sh <repo>}" && pwd)"
-name="$(basename "$repo")"
+canonical_repo="$repo"
+git_common_dir="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+if [[ -n $git_common_dir && "$(basename "$git_common_dir")" == ".git" ]]; then
+  canonical_repo="$(dirname "$git_common_dir")"
+fi
+name="$(basename "$canonical_repo")"
 f="$repo/CLAUDE.md"
 
 # A repo with no CLAUDE.md gets a minimal one — the pointer is worthless if
@@ -29,7 +34,7 @@ fi
 # days (2026-11-15): agents never went looking. Every harness here runs qmd.
 extra=""
 [[ -d "$repo/openwiki" ]] && extra+=$'\n'"qmd query -c repo-openwiki \"$name <topic>\"  # how it works now (generated from code)"
-[[ -d "$repo/almanac" ]] && extra+=$'\n'"qmd query -c repo-almanac \"$name <topic>\"   # why it was built this way"
+[[ -d "$repo/docs/adr" || -d "$repo/docs/lessons" ]] && extra+=$'\n'"qmd query -c repo-adr \"$name <topic>\"   # why it was built this way: ADRs and lessons"
 
 # ponytail: block lives in a file, not an awk -v. BSD awk (the macOS default)
 # rejects newlines inside a -v assignment ("awk: newline in string").

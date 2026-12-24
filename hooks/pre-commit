@@ -1,14 +1,17 @@
 #!/bin/bash
-# pre-commit — shim. core.hooksPath makes git ignore .git/hooks/, silencing any
-# pre-commit gates a repo already had.
-# Chain them back: prefer the repo's own installed hook; else run prek if the repo
-# declares a .pre-commit-config.yaml. Failure here must block the commit (that is
-# the point of a pre-commit gate), so no exit-0 swallowing.
+# Shared pre-commit gate. Reject incomplete setup before delegating to a repo hook.
 set -euo pipefail
 repo="$(git rev-parse --show-toplevel)"
+cd "$repo"
+if [[ ! -f .pre-commit-config.yaml ]]; then
+  echo "atlas: missing .pre-commit-config.yaml; restore the repo checks before committing" >&2
+  exit 1
+fi
+if ! command -v prek >/dev/null; then
+  echo "atlas: missing prek on PATH; install prek or fix PATH before committing" >&2
+  exit 1
+fi
 if [[ -x "$repo/.git/hooks/pre-commit" ]]; then
   exec "$repo/.git/hooks/pre-commit" "$@"
-elif [[ -f "$repo/.pre-commit-config.yaml" ]] && command -v prek >/dev/null; then
-  cd "$repo" && exec prek run
 fi
-exit 0
+exec prek run

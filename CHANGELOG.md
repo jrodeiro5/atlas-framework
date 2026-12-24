@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.3.0 — 2026-12-24
+
+**Breaking:** GitNexus and CodeAlmanac are retired from `atlas onboard` and the
+post-commit cascade. Repository decisions now fold directly from accepted ADRs
+(`docs/adr/*.md`) and lessons (`docs/lessons/*.md`) via `scripts/adr-fold.sh`.
+
+- **Linked-worktree safety:** `atlas-cascade.sh` detects linked worktrees via
+  absolute `git-dir != git-common-dir`, resolves canonical repo identity, and
+  keeps linked worktrees read-only (no `CLAUDE.md` rewrites, OpenWiki writes,
+  or auto-commits on feature branches); `atlas-pointer.sh` also resolves
+  canonical repo names from `git-common-dir`.
+- **Fail-closed hooks & pre-push chaining:** `hooks/pre-commit` fails closed
+  when `.pre-commit-config.yaml` or `prek` is missing; `hooks/pre-push` chains
+  repo-local `.git/hooks/pre-push` via `--git-common-dir` preserving arguments
+  and ref stdin.
+- **Repository baseline check:** `scripts/atlas-baseline-check.sh` validates
+  the 5 tracked root files (`CLAUDE.md`, relative `AGENTS.md -> CLAUDE.md`,
+  `README.md`, `ARCHITECTURE.md`, `.pre-commit-config.yaml`), integrated into
+  `atlas onboard`.
+- **Public vs private publish gate (`atlas publish-gate`):** fail-closed
+  pre-publish check enforcing stricter rules on public/unknown repos (5-file
+  tracked baseline, no `.entire/`, no `$HOME` leaks) while keeping private
+  baseline checks advisory and verifying local-only Entire settings.
+- **Local GitHub entity graph (`atlas github`):** SQLite-backed `scan`,
+  `audit`, `lose`, `diff`, and fast local `posture` lookups using `gh api`
+  GraphQL and optional `gh secure status` (zero servers).
+- **Behavior specs & PR evidence:** `atlas spec list|check|impact` for
+  repository-owned behavior contracts (`docs/specs/*.md`), `atlas pr-evidence`
+  combining non-overlapping `sem certify` + `ripwire --quality-delta` +
+  `agent-strace`, and `scripts/atlas-retired-check.sh`.
+
 ## 0.2.0 — 2026-12-20
 
 **Breaking:** OpenWiki is now opt-in. Export `ATLAS_OPENWIKI=1` where you commit
