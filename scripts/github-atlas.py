@@ -33,6 +33,9 @@ query($endCursor: String) {
         viewerPermission
         defaultBranchRef { name }
         branchProtectionRules(first: 1) { totalCount }
+        rulesets(first: 20, includeParents: true) {
+          nodes { enforcement target }
+        }
       }
     }
   }
@@ -187,6 +190,14 @@ def cmd_scan(args: argparse.Namespace) -> int:
         perm = r.get("viewerPermission") or "UNKNOWN"
         default_branch = ((r.get("defaultBranchRef") or {}).get("name")) or ""
         bp_count = int(((r.get("branchProtectionRules") or {}).get("totalCount")) or 0)
+        rs_nodes = ((r.get("rulesets") or {}).get("nodes")) or []
+        has_active_branch_ruleset = any(
+            isinstance(rs, dict)
+            and rs.get("enforcement") == "ACTIVE"
+            and rs.get("target") == "BRANCH"
+            for rs in rs_nodes
+        )
+        is_branch_protected = (bp_count > 0) or has_active_branch_ruleset
         vis = "private" if is_private else "public"
 
         nodes[f"account:{owner}"] = ("account", owner, {"viewer": owner == viewer})
@@ -200,6 +211,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
         cs_open = dep_open = None
         if args.with_secure and not is_archived and (args.all_secure or not is_private):
             sec_en, sec_tot, sec_map = probe_gh_secure(nwo)
+            # gh secure status checks classic branch protection only; count active branch rulesets too.
+            if has_active_branch_ruleset and sec_map.get("Branch Protection") is False:
+                sec_map["Branch Protection"] = True
+                if sec_en is not None and sec_tot is not None and sec_en < sec_tot:
+                    sec_en = sum(1 for v in sec_map.values() if v)
             cs_open, dep_open = probe_alert_counts(nwo)
             secure_checked += 1
 
@@ -211,7 +227,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 snap_id, nwo, vis, int(is_archived), int(is_fork), default_branch,
-                int(bp_count > 0), sec_en, sec_tot, json.dumps(sec_map, sort_keys=True),
+                int(is_branch_protected), sec_en, sec_tot, json.dumps(sec_map, sort_keys=True),
                 cs_open, dep_open,
             ),
         )
