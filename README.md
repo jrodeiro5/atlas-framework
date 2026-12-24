@@ -1,58 +1,59 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="atlas" height="112">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+  <img src="assets/logo-light.svg" alt="Atlas" height="108">
+</picture>
 
-# atlas
+**A local map of your machine for AI agents.**
 
-**A self-documenting map of your machine for AI agents.**
-
-Every repo, service, MCP server and accepted ADR becomes a markdown file in `~/wiki/atlas/`.<br>
-Git hooks and `launchd` jobs keep it fresh; you write zero glue docs.
+Scans your repos, decisions and services into markdown files under `~/wiki/atlas/`.<br>
+Git hooks and `launchd` keep them up to date with no LLM calls.
 
 [![Release](https://img.shields.io/github/v/release/jrodeiro5/atlas-framework?color=0D9488)](https://github.com/jrodeiro5/atlas-framework/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0D9488)](LICENSE)
-![Platform: macOS](https://img.shields.io/badge/platform-macOS-334155)
-![Stack: Bash + Python 3.11+](https://img.shields.io/badge/stack-Bash%20%2B%20Python%203.11%2B-334155)
+![Platform: macOS](https://img.shields.io/badge/platform-macOS-0D9488)
+![Stack: Bash + Python 3.11+](https://img.shields.io/badge/stack-Bash%20%2B%20Python%203.11%2B-0D9488)
 
-[Quick start](#quick-start) · [What you get](#what-you-get) · [Commands](#commands) · [Publish gate](#public-vs-private-publish-gate) · [Architecture](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
+[Quick start](#quick-start) · [What you get](#what-you-get) · [CLI](#cli-reference) · [Publish gate](#publish-gate) · [Architecture](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
 
-<img src="assets/hero.svg" alt="Atlas maps local repos, ADRs, and GitHub posture into a searchable OKF graph and enforces public/private publish gates" width="100%">
+<img src="assets/hero.svg" alt="Atlas maps local repos, decisions, GitHub posture and publish hooks into markdown entity files" width="100%">
 
 </div>
 
-> **Opinionated, macOS-only, zero LLM by default.** Atlas assumes repos live under
-> `~/dev/<category>/<repo>`, writes generated entity docs to `~/wiki/atlas/`, and
-> schedules periodic scans with `launchd`. This repo is code and design;
-> `~/wiki/atlas/` is generated output.
+## Demo
+
+Running `atlas scan` and `atlas publish-gate` on a local workspace:
+
+![atlas scan mapping two repos, showing payments-api.md and running publish-gate](assets/demo.gif)
 
 ## What you get
 
 | | |
 |---|---|
-| **OKF v0.3 entity graph** | One markdown doc per repo, agent harness, MCP server and launchd service under `~/wiki/atlas/`, indexed by `qmd`. |
-| **ADR & lesson folding** | Accepted ADRs (`docs/adr/*.md`) and repo lessons (`docs/lessons/*.md`) fold straight into each entity doc — no LLM, no external mining daemon. |
-| **Worktree-safe git hooks** | Shared `pre-commit` (fail-closed `prek` + `gitleaks`), `pre-push` (chains repo-local hooks), and `post-commit` cascade that keeps linked worktrees strictly read-only. |
-| **Repository baseline check** | Verifies the 5 tracked root files (`CLAUDE.md`, relative `AGENTS.md -> CLAUDE.md`, `README.md`, `ARCHITECTURE.md`, `.pre-commit-config.yaml`) without seeding empty placeholders. |
-| **Public vs private publish gate** | `atlas publish-gate` blocks public pushes missing the baseline, leaking `$HOME` paths, or carrying `.entire/`, while keeping private repos low-friction. |
-| **Local GitHub entity graph** | `atlas github` stores `gh api` + `gh secure status` snapshots in a local SQLite database for offline `audit`, `lose`, `diff` and `<50ms` posture lookups. |
+| **Wiki files** | One markdown doc per repo and service in `~/wiki/atlas/`, searched with `qmd`. |
+| **ADRs & lessons** | Links your `docs/adr/` and `docs/lessons/` files from each repo page. |
+| **Git hooks** | Runs `prek` on commit, chains local `pre-push` hooks, ignores linked worktrees. |
+| **Publish gate** | Catches missing root files, `$HOME` paths or `.entire/` before a public push. |
+| **GitHub DB** | Stores `gh api` and `gh secure` snapshots in local SQLite for offline checks. |
 
 ## Quick start
 
 ```bash
-# 1. Install
+# Requires macOS, Homebrew Bash 4+, Python 3.11+, git, jq and qmd
 git clone https://github.com/jrodeiro5/atlas-framework ~/dev/infra/atlas
 ln -s ~/dev/infra/atlas/bin/atlas ~/.local/bin/atlas
 
-# 2. Run your first scan (no LLM required)
+# Scan ~/dev/<category>/<repo> into ~/wiki/atlas/
 atlas scan
 atlas status
 
-# 3. Onboard a repo and check fleet drift
+# Onboard a repo and check for drift
 atlas onboard ~/dev/<category>/<repo>
 atlas check
 ```
 
-Onboarding is reversible at any time:
+Undo onboarding at any time:
 
 ```bash
 atlas onboard ~/dev/<category>/<repo> --undo
@@ -62,114 +63,122 @@ atlas onboard ~/dev/<category>/<repo> --undo
 
 ```mermaid
 flowchart LR
-    src["Local repos & configs<br/>~/dev · docs/adr · docs/lessons"] --> scan["atlas scan<br/>OKF v0.3 entity docs"]
-    gh["GitHub API + gh secure"] --> ghdb["atlas github<br/>local SQLite snapshots"]
-    scan --> wiki["~/wiki/atlas/<br/>markdown graph"]
+    src["Local repos & configs<br/>~/dev · docs/adr · docs/lessons"] --> scan["atlas scan<br/>markdown entities"]
+    gh["GitHub API + gh secure"] --> ghdb["atlas github<br/>SQLite snapshots"]
+    scan --> wiki["~/wiki/atlas/<br/>entity files"]
     wiki --> qmd["qmd search"]
-    ghdb --> gate["atlas publish-gate<br/>public vs private rules"]
+    ghdb --> gate["atlas publish-gate<br/>public vs private checks"]
     hooks["Shared git hooks<br/>pre-commit · pre-push · cascade"] --> gate
-    qmd --> agents["AI coding agents & humans"]
+    qmd --> agents["Agents & humans"]
     gate --> agents
 ```
 
-Full C4 design and invariants: [ARCHITECTURE.md](ARCHITECTURE.md) · Entity schema: [docs/entity-model.md](docs/entity-model.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/entity-model.md](docs/entity-model.md).
 
-## Commands
+## CLI reference
 
-| Command | What it does |
-|---|---|
-| `atlas scan` / `atlas services` | Regenerate `~/wiki/atlas/` repo, harness, MCP and launchd entity docs (`qmd update`). |
-| `atlas onboard <repo>` | Wire shared `hooksPath`, `CLAUDE.md`/`AGENTS.md` pointer, `.pre-commit-config.yaml`, and report baseline gaps. |
-| `atlas check` | Read-only drift gate: wiring, freshness, markers, secret gates, entity graph, runs. Exit `1` on any FAIL. |
-| `atlas publish-gate [repo]` | Pre-publish gate distinguishing public/unknown (strict) vs private (low-friction) repos. |
-| `atlas github scan\|audit\|lose\|diff\|posture` | Local SQLite graph of GitHub repos, access permissions and `gh secure` posture. |
-| `atlas spec list\|check\|impact` | Validate repository-owned behavior contracts (`docs/specs/*.md` + `REQUIREMENTS.md`). |
-| `atlas pr-evidence [range]` | Read-only PR evidence combining `sem certify`, `ripwire --quality-delta` and `agent-strace` (Entire). |
-| `atlas graph-check` / `atlas friction` | Audit OKF graph edges and recurring errors seen in `deja` sessions. |
+```bash
+# Scanning & status
+atlas scan                                 # rebuild ~/wiki/atlas/ from ~/dev and reindex qmd
+atlas services                             # scan launchd jobs and listening ports
+atlas status                               # print entity counts
+atlas check                                # drift check: hooks, markers, secret gates, links
 
-Run `atlas help` for the full command list.
+# Onboarding & repo wiring
+atlas onboard <repo>                       # set hooksPath, CLAUDE.md block, pre-commit config
+atlas onboard <repo> --undo                # revert onboarding changes
+atlas pointer <repo>                       # refresh the atlas block in CLAUDE.md
+atlas cascade <repo>                       # run the post-commit refresh chain manually
 
-## Public vs private publish gate
+# Publishing & GitHub posture
+atlas publish-gate [repo]                  # run public/private pre-publish checks
+atlas github scan [--with-secure]          # snapshot GitHub repos, rulesets and alerts to SQLite
+atlas github audit                         # list public/third-party security gaps
+atlas github posture <owner/repo>          # print cached visibility, ruleset and gh-secure score
+atlas github lose <account>                # list repos affected if an account is compromised
+atlas github diff                          # compare the last two GitHub snapshots
 
-`atlas publish-gate` resolves visibility from the local `github-graph.db` snapshot first (`<50ms`), falling back to `gh repo view`, and treats unknown visibility as **public** (fail-closed):
+# Specs, PR evidence & graph checks
+atlas spec list|check|impact [paths...]    # check docs/specs/*.md contracts
+atlas pr-evidence [range]                  # run sem certify, ripwire quality-delta, agent-strace
+atlas graph-check [--strict]               # check broken links and orphan entity docs
+atlas friction [--undocumented]            # show recurring deja errors not covered in docs
+```
 
-| Check | Public (or unknown) | Private |
+Run `atlas help` for all options.
+
+## Publish gate
+
+```bash
+atlas publish-gate .                       # reads visibility from github-graph.db, then gh repo view
+atlas publish-gate . --visibility public   # force public rules
+```
+
+| Check | Public / unknown | Private |
 |---|---|---|
-| `prek run --all-files` (secrets + lint) | **Blocks** | **Blocks** |
-| 5-file tracked repository baseline | **Blocks** | Advisory `WARN` (`--strict` blocks) |
-| `.entire/` session capture | **Blocks** if present | **Blocks** unless `push_sessions: false` and `telemetry: false` |
-| Local `$HOME` path in root docs | **Blocks** | — *(warns on third-party repos carrying local pointer)* |
-| `gh secure` / branch protection posture | Advisory `WARN` | — |
-| `ripwire . --quality-delta` | Advisory `WARN` | Advisory `WARN` |
+| `prek run --all-files` | fail | fail |
+| 5 root files (`CLAUDE.md`, `AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `.pre-commit-config.yaml`) | fail | warn |
+| `.entire/` | fail | fail when push or telemetry is on |
+| `$HOME` in root docs | fail | warn (third-party) |
+| `gh secure` & alerts | warn | skip |
+| `ripwire --quality-delta` | warn | warn |
 
 <details>
-<summary><b>Requirements &amp; optional integrations</b></summary>
+<summary><b>Requirements and optional tools</b></summary>
 
 Only the first four rows are required.
 
-| Tool | Needed for |
+| Tool | Used for |
 |---|---|
-| macOS + `launchd`, Python 3.11+, Bash 4+ (Homebrew) | Core scripts (`repo-atlas.sh` needs Bash 4+; hooks run on `/bin/bash` 3.2) |
-| `git`, `jq` | Scans and hooks |
-| [qmd](https://github.com/tobi/qmd) | Hybrid search index over `~/wiki/atlas/` |
-| [gh](https://cli.github.com) | Visibility routing, CI workflows and `atlas github` |
-| [gitleaks](https://github.com/gitleaks/gitleaks), [prek](https://github.com/j178/prek) | Fail-closed pre-commit secret gate |
-| [gh-secure](https://github.com/GitHubSecurityLab/gh-secure) | Optional posture checks inside `atlas github scan --with-secure` |
-| [Entire](https://github.com/entireio/cli) | Optional local-only session checkpoints in private repos |
-| [sem](https://github.com/Ataraxy-Labs/sem), `ripwire`, `agent-strace` | Optional read-only PR evidence (`atlas pr-evidence`) |
-| [OpenWiki](https://github.com/langchain-ai/openwiki) + LiteLLM proxy | Opt-in (`ATLAS_OPENWIKI=1`) narrative wiki generation |
-| [deja](https://github.com/Giammarco-Ferranti/deja) | Optional `atlas friction` |
+| macOS, `launchd`, Python 3.11+, Bash 4+ | Core scripts (hooks run on `/bin/bash` 3.2) |
+| `git`, `jq` | Repo scans and hooks |
+| [qmd](https://github.com/tobi/qmd) | Search over `~/wiki/atlas/` |
+| [gh](https://cli.github.com) | Visibility lookup and `atlas github` |
+| [gitleaks](https://github.com/gitleaks/gitleaks), [prek](https://github.com/j178/prek) | Pre-commit secret scanning |
+| [gh-secure](https://github.com/GitHubSecurityLab/gh-secure) | Posture checks in `atlas github scan --with-secure` |
+| [Entire](https://github.com/entireio/cli) | Local checkpoints in private repos |
+| [sem](https://github.com/Ataraxy-Labs/sem), `ripwire`, `agent-strace` | Read-only output in `atlas pr-evidence` |
+| [OpenWiki](https://github.com/langchain-ai/openwiki) + LiteLLM | Opt-in (`ATLAS_OPENWIKI=1`) wiki pages |
+| [deja](https://github.com/Giammarco-Ferranti/deja) | Session error lookup in `atlas friction` |
 
-Pinned versions checked for drift: [.tool-pins/](.tool-pins).
+Pinned versions are in [.tool-pins/](.tool-pins).
 
 </details>
 
 <details>
-<summary><b>Scheduled scans (launchd) &amp; optional OpenWiki LLM routing</b></summary>
-
-### Scheduled scans
-
-The plists under `launchd/` carry `__HOME__`/`__ATLAS__` placeholders:
+<summary><b>Scheduled scans and optional OpenWiki</b></summary>
 
 ```bash
+# Install weekly launchd scans
 for p in launchd/*.plist; do
   sed "s|__HOME__|$HOME|g; s|__ATLAS__|$PWD|g" "$p" > ~/Library/LaunchAgents/"$(basename "$p")"
   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/"$(basename "$p")"
 done
 ```
 
-### Optional OpenWiki LLM routing
+OpenWiki is off by default (`export ATLAS_OPENWIKI=1` to turn it on).
 
-OpenWiki is **off by default** (`export ATLAS_OPENWIKI=1` to enable). Without it, nothing in the cascade calls an LLM.
-
-| Variable | Default | Meaning |
+| Variable | Default | Purpose |
 |---|---|---|
 | `ATLAS_LLM_URL` | `http://localhost:4000` | OpenAI-compatible proxy |
-| `ATLAS_LITELLM_KEY` | — | Proxy key (export from `pass`, never literal) |
+| `ATLAS_LITELLM_KEY` | — | Proxy key from `pass` |
 | `ATLAS_MODEL_PUBLIC` | `atlas-public` | Model for public repos |
-| `ATLAS_MODEL_PRIVATE` | `atlas-private` | Local model for private repos (never falls back to cloud) |
-| `ATLAS_HOST` | `hostname -s` | Host name used in service entity docs |
+| `ATLAS_MODEL_PRIVATE` | `atlas-private` | Local model for private repos |
+| `ATLAS_HOST` | `hostname -s` | Host name in service docs |
 
 </details>
 
 <details>
-<summary><b>Where Atlas writes files</b></summary>
+<summary><b>Files Atlas writes</b></summary>
 
-| Path | Written by | Committed? |
+| Path | Writer | Notes |
 |---|---|---|
-| `~/wiki/atlas/**` | `atlas scan`, `atlas services` | Generated output; hand-edits go below `<!-- manual -->` only |
-| `<repo>/CLAUDE.md` (`<!-- atlas:start -->` block) | `atlas pointer` | Private main checkouts only (never linked worktrees); text outside markers untouched |
-| `~/.local/share/atlas/github-graph.db` | `atlas github scan` | Local SQLite only, never committed |
-| `~/.local/state/atlas/runs/` | Every run | JSON run ledger, never committed |
+| `~/wiki/atlas/**` | `atlas scan`, `atlas services` | Generated; put hand notes below `<!-- manual -->` |
+| `<repo>/CLAUDE.md` | `atlas pointer` | Updates `<!-- atlas:start -->` on private main checkouts only |
+| `~/.local/share/atlas/github-graph.db` | `atlas github scan` | Local SQLite, untracked |
+| `~/.local/state/atlas/runs/` | Every run | JSON run logs, untracked |
 
 </details>
-
-## Principles
-
-1. **Crawl, don't register:** scanners discover entities; humans only annotate exceptions below `<!-- manual -->`.
-2. **Frontmatter is the graph:** YAML frontmatter + plain markdown links. One entity per file, stable slug = node ID.
-3. **Read fewer pages, not shorter ones:** concise facts and lists beat sprawling prose.
-4. **Never mutate active feature branches:** linked worktrees stay read-only during cascades.
 
 ## Tests
 
@@ -177,6 +186,11 @@ OpenWiki is **off by default** (`export ATLAS_OPENWIKI=1` to enable). Without it
 test/run-tests.sh   # stubbed tools, fake $HOME, no network, no LLM
 ```
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+Re-record the demo with [VHS](https://github.com/charmbracelet/vhs): `vhs assets/demo.tape`.
+
 ## License
 
-MIT — see [LICENSE](LICENSE). Third-party tools keep their own licenses: [THIRD_PARTY.md](THIRD_PARTY.md).
+MIT ([LICENSE](LICENSE)). Third-party tools keep their own licenses ([THIRD_PARTY.md](THIRD_PARTY.md)).
