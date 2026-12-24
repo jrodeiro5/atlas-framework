@@ -1,37 +1,24 @@
-# Third-party software
+# Third-party tools
 
-atlas **vendors no third-party code**. It calls the tools below as separate
-programs you install yourself; each keeps its own license, and nothing here
-relicenses them.
+No third-party code is vendored in this repo. Atlas shells out to the tools below when installed; each keeps its own license.
 
-| Tool | License | Used for | Required |
+| Tool | License | Role | Needed |
 |---|---|---|---|
-| [GitNexus](https://github.com/abhigyanpatwari/GitNexus) | **PolyForm Noncommercial 1.0.0** | code graph (`gitnexus analyze`) | for the cascade |
-| [OpenWiki](https://github.com/langchain-ai/openwiki) | MIT | narrative wiki per repo | for the cascade |
-| [CodeAlmanac](https://github.com/AlmanacCode/codealmanac) | Apache-2.0 | transcript mining into `almanac/` | optional |
-| [qmd](https://github.com/tobi/qmd) | MIT | search index | yes |
-| [GitHub CLI](https://github.com/cli/cli) | MIT | repo visibility | yes |
-| [jq](https://github.com/jqlang/jq) | MIT (docs CC-BY-3.0) | JSON in scans | yes |
-| [LiteLLM](https://github.com/BerriAI/litellm) | MIT (enterprise dir under a separate license) | LLM proxy | for OpenWiki |
-| [pass](https://www.passwordstore.org) | GPL-2.0-or-later | secrets lookup | recommended |
-| [gitleaks](https://github.com/gitleaks/gitleaks) | MIT | pre-commit secret scan | recommended |
-| [prek](https://github.com/j178/prek) | MIT | pre-commit runner | recommended |
-| [skill-check](https://github.com/thedaviddias/skill-check) | MIT | pre-commit, agent skill validation | recommended |
-| [Entire](https://github.com/entireio/cli) | MIT | session checkpoints (opt-in per repo) | optional |
+| [qmd](https://github.com/tobi/qmd) | MIT | Search index for `~/wiki/atlas/` | yes |
+| [GitHub CLI](https://cli.github.com) | MIT | `gh api` and visibility lookup | yes |
+| [jq](https://github.com/jqlang/jq) | MIT | JSON parsing | yes |
+| [gitleaks](https://github.com/gitleaks/gitleaks) | MIT | Pre-commit secret scan | recommended |
+| [prek](https://github.com/j178/prek) | MIT | Pre-commit runner | recommended |
+| [skill-check](https://github.com/thedaviddias/skill-check) | MIT | Agent skill check | recommended |
+| [gh-secure](https://github.com/GitHubSecurityLab/gh-secure) | MIT | `atlas github scan --with-secure` | optional |
+| [Entire](https://github.com/entireio/cli) | MIT | Local session checkpoints | optional |
+| [sem](https://github.com/Ataraxy-Labs/sem) | MIT | `atlas pr-evidence` | optional |
+| `ripwire` | MIT | `ripwire --quality-delta` | optional |
 | [deja](https://github.com/Giammarco-Ferranti/deja) | MIT | `atlas friction` | optional |
-| [uv](https://github.com/astral-sh/uv) | Apache-2.0 / MIT | Python tooling | optional |
-| [Node.js](https://github.com/nodejs/node) | MIT | runs OpenWiki | for OpenWiki |
+| [OpenWiki](https://github.com/langchain-ai/openwiki) | MIT | Opt-in repo wiki (`ATLAS_OPENWIKI=1`) | optional |
+| [LiteLLM](https://github.com/BerriAI/litellm) | MIT | Local proxy for OpenWiki | optional |
+| [pass](https://www.passwordstore.org) | GPL-2.0-or-later | Env secret store | optional |
+| [VHS](https://github.com/charmbracelet/vhs) | MIT | `assets/demo.gif` recording | dev |
+| [Node.js](https://github.com/nodejs/node) | MIT | Runs OpenWiki | optional |
 
-## GitNexus is noncommercial
-
-GitNexus's PolyForm Noncommercial license forbids commercial use. atlas's own
-MIT license does not change that. If you use atlas commercially, either get a
-commercial GitNexus license or drop the `gitnexus analyze` step (the cascade
-skips it when `gitnexus` is not on `PATH`).
-
-## Ideas, not code
-
-The design borrows from Karpathy's
-[LLM Wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f),
-Backstage's entity model, and Google Goods ("crawl, don't register"). No code
-is copied from them.
+The entity layout was inspired by Karpathy's [LLM Wiki notes](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) and Backstage's catalog YAML.
