@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS repo_posture (
   secure_enabled INTEGER,
   secure_total INTEGER,
   secure_json TEXT NOT NULL DEFAULT '{}',
+  code_scanning_open INTEGER,
+  dependabot_open INTEGER,
   PRIMARY KEY (snapshot_id, repo)
 );
 CREATE INDEX IF NOT EXISTS idx_edges_snap ON edges(snapshot_id, src, rel, dst);
@@ -88,6 +90,11 @@ def connect(path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    # Migrate existing DBs cleanly
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(repo_posture)").fetchall()}
+    for col in ("code_scanning_open", "dependabot_open"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE repo_posture ADD COLUMN {col} INTEGER")
     return conn
 
 
@@ -145,6 +152,17 @@ def probe_gh_secure(nwo: str) -> tuple[int | None, int | None, dict[str, bool]]:
     return parse_gh_secure(out)
 
 
+def probe_alert_counts(nwo: str) -> tuple[int | None, int | None]:
+    cs_open = dep_open = None
+    rc, out, _ = run_gh(["api", f"repos/{nwo}/code-scanning/alerts?state=open&per_page=100", "--jq", "length"])
+    if rc == 0 and out.strip().isdigit():
+        cs_open = int(out.strip())
+    rc2, out2, _ = run_gh(["api", f"repos/{nwo}/dependabot/alerts?state=open&per_page=100", "--jq", "length"])
+    if rc2 == 0 and out2.strip().isdigit():
+        dep_open = int(out2.strip())
+    return cs_open, dep_open
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     viewer, repos = fetch_repos_graphql()
     if args.limit and args.limit > 0:
@@ -179,18 +197,22 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
         sec_en = sec_tot = None
         sec_map: dict[str, bool] = {}
+        cs_open = dep_open = None
         if args.with_secure and not is_archived and (args.all_secure or not is_private):
             sec_en, sec_tot, sec_map = probe_gh_secure(nwo)
+            cs_open, dep_open = probe_alert_counts(nwo)
             secure_checked += 1
 
         conn.execute(
             """INSERT INTO repo_posture
                (snapshot_id, repo, visibility, archived, fork, default_branch,
-                branch_protected, secure_enabled, secure_total, secure_json)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                branch_protected, secure_enabled, secure_total, secure_json,
+                code_scanning_open, dependabot_open)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 snap_id, nwo, vis, int(is_archived), int(is_fork), default_branch,
                 int(bp_count > 0), sec_en, sec_tot, json.dumps(sec_map, sort_keys=True),
+                cs_open, dep_open,
             ),
         )
 
@@ -232,6 +254,10 @@ def cmd_audit(args: argparse.Namespace) -> int:
             for feat, enabled in sorted(sec.items()):
                 if not enabled:
                     findings.append({"severity": "warn", "kind": f"gh-secure-missing:{feat}", "repo": repo})
+            if row["code_scanning_open"] and row["code_scanning_open"] > 0:
+                findings.append({"severity": "warn", "kind": f"code-scanning-open:{row['code_scanning_open']}", "repo": repo})
+            if row["dependabot_open"] and row["dependabot_open"] > 0:
+                findings.append({"severity": "warn", "kind": f"dependabot-open:{row['dependabot_open']}", "repo": repo})
         if viewer and owner != viewer and not row["archived"]:
             edge = conn.execute(
                 "SELECT meta FROM edges WHERE snapshot_id = ? AND src = ? AND rel = 'ACCESSES' AND dst = ?",
@@ -318,6 +344,8 @@ def cmd_posture(args: argparse.Namespace) -> int:
         "secure_enabled": row["secure_enabled"],
         "secure_total": row["secure_total"],
         "secure": json.loads(row["secure_json"] or "{}"),
+        "code_scanning_open": row["code_scanning_open"],
+        "dependabot_open": row["dependabot_open"],
     }
     if args.json:
         print(json.dumps(data))
