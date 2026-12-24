@@ -613,21 +613,28 @@ def act(name, repo=""):
     """Start `atlas <name> [repo]` detached, output to a log the page can
     tail. Returns the log's name. Double starts are the scripts' business:
     they hold their own locks and record 'skipped'."""
-    if name not in ACTIONS:
+    safe_action = next((k for k in ACTIONS if k == name), None)
+    if safe_action is None:
         raise ValueError("unknown action")
-    argv = [ATLAS, name]
-    if ACTIONS[name][0]:
+    argv = [ATLAS, safe_action]
+    safe_repo = ""
+    if ACTIONS[safe_action][0]:
         path = repo_paths().get(repo)
         if not path:
             raise ValueError("unknown repo")
         argv.append(path)
+        safe_repo = os.path.basename(path)
     os.makedirs(LOGDIRS[1], exist_ok=True)
-    log = "%s-%s.log" % (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()), name)
+    log = "%s-%s.log" % (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()), safe_action)
+    log_dir = os.path.realpath(LOGDIRS[1])
+    log_path = os.path.realpath(os.path.join(log_dir, log))
+    if not log_path.startswith(log_dir + os.sep):
+        raise ValueError("invalid log path")
     try:
-        f = open(os.path.join(LOGDIRS[1], log), "xb", buffering=0)
+        f = open(log_path, "xb", buffering=0)
     except FileExistsError:
         raise ValueError("already started this second")
-    f.write(("$ atlas %s %s\n" % (name, repo)).encode())
+    f.write(("$ atlas %s %s\n" % (safe_action, safe_repo)).encode())
     p = subprocess.Popen(argv, stdout=f, stderr=subprocess.STDOUT,
                          stdin=subprocess.DEVNULL, start_new_session=True,
                          cwd=HOME)
@@ -695,10 +702,15 @@ def log_tail(name, limit=16384):
     a request."""
     for d in LOGDIRS:
         try:
-            if name not in os.listdir(d):
+            safe_name = next((e for e in os.listdir(d) if e == name), None)
+            if safe_name is None:
                 continue
-            with open(os.path.join(d, name), "rb") as f:
-                f.seek(max(0, os.path.getsize(f.name) - limit))
+            base = os.path.realpath(d)
+            target = os.path.realpath(os.path.join(base, safe_name))
+            if not target.startswith(base + os.sep):
+                continue
+            with open(target, "rb") as f:
+                f.seek(max(0, os.path.getsize(target) - limit))
                 text = f.read().decode("utf-8", "replace")
         except OSError:
             continue

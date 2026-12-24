@@ -118,15 +118,22 @@ if [[ "$visibility" == "public" ]]; then
     pass "no local \$HOME path in root docs"
   fi
 
-  # Advisory GitHub posture from local SQLite snapshot
+  # Advisory GitHub posture & open security alerts from local SQLite snapshot
   if [[ -n $posture_json ]]; then
     bp="$(jq -r '.branch_protected' <<<"$posture_json" 2>/dev/null || echo true)"
     se="$(jq -r '.secure_enabled // "n/a"' <<<"$posture_json" 2>/dev/null || echo n/a)"
     st="$(jq -r '.secure_total // "n/a"' <<<"$posture_json" 2>/dev/null || echo n/a)"
+    cs="$(jq -r '.code_scanning_open // 0' <<<"$posture_json" 2>/dev/null || echo 0)"
+    dep="$(jq -r '.dependabot_open // 0' <<<"$posture_json" 2>/dev/null || echo 0)"
     if [[ "$bp" == "false" ]] || [[ "$se" != "n/a" && "$st" != "n/a" && "$se" != "$st" ]]; then
       warn "gh-secure posture for $nwo: branch_protected=$bp gh_secure=$se/$st (run: gh secure status --repo $nwo)"
     else
       pass "gh-secure posture for $nwo ($se/$st)"
+    fi
+    if [[ "$cs" =~ ^[0-9]+$ && "$cs" -gt 0 ]] || [[ "$dep" =~ ^[0-9]+$ && "$dep" -gt 0 ]]; then
+      warn "open GitHub security alerts for $nwo: code_scanning=$cs dependabot=$dep"
+    else
+      pass "no open CodeQL/Dependabot alerts in local snapshot for $nwo"
     fi
   fi
 else
