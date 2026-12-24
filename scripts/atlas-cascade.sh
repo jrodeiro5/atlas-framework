@@ -17,9 +17,20 @@ set -uo pipefail
 # brace before running a single line of it, so a mid-run edit cannot reach it.
 # Body deliberately left unindented -- reindenting 280 lines would bury the fix.
 main() {
+unset $(git rev-parse --local-env-vars)
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo="${1:?usage: atlas-cascade.sh <repo>}"
-name="$(basename "$repo")"
+git_dir="$(git -C "$repo" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)"
+git_common_dir="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+is_linked_worktree=0
+canonical_repo="$repo"
+if [[ -n $git_dir && -n $git_common_dir && "$git_dir" != "$git_common_dir" ]]; then
+  is_linked_worktree=1
+  if [[ "$(basename "$git_common_dir")" == ".git" ]]; then
+    canonical_repo="$(dirname "$git_common_dir")"
+  fi
+fi
+name="$(basename "$canonical_repo")"
 log() { printf '%s %s %s\n' "$(date +%FT%T)" "$name" "$*"; }
 fails=0
 logfail() { fails=$((fails + 1)); log "$@"; }
@@ -115,12 +126,12 @@ trap cleanup EXIT
 
 log "start"
 
-if command -v gitnexus >/dev/null; then
-  (cd "$repo" && gitnexus analyze) >/dev/null 2>&1 && log "gitnexus: ok" || logfail "gitnexus: FAILED"
+if (( is_linked_worktree )); then
+  # Linked worktrees belong to in-flight branches: keep the checkout read-only so
+  # cascade never rewrites CLAUDE.md/AGENTS.md, runs openwiki, or auto-commits.
+  log "linked worktree: skipping checkout writes (openwiki, atlas-pointer, auto-commit)"
+  "$root/scripts/repo-atlas.sh" >/dev/null 2>&1 && log "repo-atlas+qmd: ok" || logfail "repo-atlas: FAILED"
 else
-  log "gitnexus: not installed, skipped"
-fi
-
 if [[ ${ATLAS_OPENWIKI:-} != 1 ]]; then
   log "openwiki: off (opt in with ATLAS_OPENWIKI=1)"
 elif [[ ${ATLAS_OPENWIKI_DEFER:-} == 1 ]]; then
@@ -462,6 +473,7 @@ if command -v gh >/dev/null; then
       fi
     fi
   fi
+fi
 fi
 
 # loud failure (mirrors the cloud-fallback rule): background chain must not fail silently

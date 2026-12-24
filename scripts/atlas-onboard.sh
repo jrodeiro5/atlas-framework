@@ -193,13 +193,7 @@ else
   echo "onboard: entire not installed"
 fi
 
-# 2. code graph
-if command -v gitnexus >/dev/null; then
-  (cd "$repo" && gitnexus analyze) >/dev/null && echo "onboard: gitnexus ok" \
-    || echo "onboard: WARNING gitnexus analyze failed" >&2
-else
-  echo "onboard: WARNING gitnexus not installed" >&2
-fi
+# 2. gitnexus retired; codealmanac retired (replaced by docs/adr + docs/lessons)
 
 # 2b. .openwikiignore (OpenWiki 0.2.5+) — every onboarded repo grows the same
 # atlas-added noise dirs (almanac/, .gitnexus/); seed once, never overwrite a
@@ -266,17 +260,7 @@ else
   echo "onboard: WARNING openwiki not installed" >&2
 fi
 
-# 4. decision mining
-if command -v codealmanac >/dev/null; then
-  if [[ -d "$repo/almanac" ]]; then
-    echo "onboard: almanac/ already present"
-  else
-    (cd "$repo" && codealmanac init) && echo "onboard: codealmanac init ok" \
-      || echo "onboard: WARNING codealmanac init failed" >&2
-  fi
-else
-  echo "onboard: WARNING codealmanac not installed" >&2
-fi
+# 4. decision mining (codealmanac retired; use docs/adr/ + docs/lessons/)
 
 # 5. entity doc + qmd
 "$root/scripts/repo-atlas.sh"
@@ -293,4 +277,15 @@ if [[ $doc_date != "$head_date" ]]; then
   echo "onboard: FAIL entity doc last-commit=$doc_date != HEAD $head_date" >&2
   exit 1
 fi
+
+# 7. repository baseline report (never seeds empty placeholder docs)
+if baseline_gaps="$("$root/scripts/atlas-baseline-check.sh" "$repo" 2>&1)"; then
+  echo "onboard: baseline OK (5 tracked root files)"
+else
+  echo "onboard: baseline gaps (write real docs and git add to complete baseline):"
+  while IFS= read -r line; do
+    [[ -n $line ]] && echo "  - $line"
+  done <<<"$baseline_gaps"
+fi
+
 echo "onboard: OK — $name self-documents from now on (entity doc fresh: $doc_date)"
