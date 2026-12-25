@@ -1,6 +1,6 @@
 #!/bin/bash
 # atlas-retired-check.sh [dev_root] — detect leftovers of retired tools
-# (gitnexus, codealmanac) in repo instructions/skills .
+# (gitnexus, codealmanac) in repo folders, instructions and skills.
 # Prints "<repo>: <path> (<tool>)" for each leftover. Exit 0 if clean, 1 if found.
 set -euo pipefail
 
@@ -10,6 +10,11 @@ hits=0
 while IFS= read -r g; do
   r="${g%/.git}"
   name="$(basename "$r")"
+  if [[ -d "$r/almanac" ]]; then
+    printf '%s: almanac/ (codealmanac)\n' "$name"
+    hits=$((hits + 1))
+  fi
+
   # atlas and atlas-framework legitimately document the retirement in ADRs/docs
   [[ "$name" == "atlas" || "$name" == "atlas-framework" ]] && continue
 

@@ -1,8 +1,8 @@
 #!/bin/bash
 # atlas-onboard.sh <repo> — idempotent bootstrap:
-#   CLAUDE.md/AGENTS.md symlink → hooksPath → gitnexus analyze →
-#   openwiki init/update → codealmanac init → repo-atlas.sh (ends in
-#   qmd update) → verify freshness.
+#   CLAUDE.md/AGENTS.md symlink → hooksPath → Entire (private repos) →
+#   openwiki init/update (opt-in) → repo-atlas.sh (ends in qmd update) →
+#   verify freshness.
 # Safe to re-run; each step is a no-op when already done.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -101,23 +101,18 @@ fi
 # *gates*). First onboard pins whatever's installed; later runs compare and
 # warn instead of silently trusting a tool whose output shape may have changed.
 mkdir -p "$root/.tool-pins"
-for tool in gitnexus openwiki codealmanac; do
-  [[ "$tool" == openwiki && ${ATLAS_OPENWIKI:-} != 1 ]] && continue
-  if [[ "$tool" == openwiki ]]; then
-    # openwiki has no --version flag; read the pinned install.
-    installed="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$HOME/.local/lib/node_modules/openwiki/package.json" 2>/dev/null || true)"
-    installed="${installed:-unknown}"
-  else
-    installed="$("$tool" --version 2>/dev/null || echo unknown)"
-  fi
-  pinfile="$root/.tool-pins/$tool"
+if [[ ${ATLAS_OPENWIKI:-} == 1 ]]; then
+  # openwiki has no --version flag; read the pinned install.
+  installed="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$HOME/.local/lib/node_modules/openwiki/package.json" 2>/dev/null || true)"
+  installed="${installed:-unknown}"
+  pinfile="$root/.tool-pins/openwiki"
   if [[ ! -f "$pinfile" ]]; then
     echo "$installed" > "$pinfile"
-    echo "onboard: pinned $tool@$installed"
+    echo "onboard: pinned openwiki@$installed"
   elif [[ "$(cat "$pinfile")" != "$installed" ]]; then
-    echo "onboard: WARNING $tool version drift: pinned=$(cat "$pinfile") installed=$installed — verify output shape before trusting, then update $pinfile" >&2
+    echo "onboard: WARNING openwiki version drift: pinned=$(cat "$pinfile") installed=$installed — verify output shape before trusting, then update $pinfile" >&2
   fi
-done
+fi
 
 # 1d. Entire session capture. `entire enable` writes hooks into the
 # SHARED hooksPath — the same class of write that kills the cascade for all 41
@@ -137,6 +132,11 @@ done
 #     settings that lack the flags.
 if command -v entire >/dev/null; then
   ent_settings="$repo/.entire/settings.json"
+  # Both `entire enable` and `entire agent add` rewrite the git hooks in
+  # core.hooksPath (entire 0.14.1). Snapshot the shared hooks before either runs
+  # and put them back after.
+  ent_hd="$(git -C "$repo" config core.hooksPath || true)"; ent_hd="${ent_hd:-$repo/.git/hooks}"
+  ent_snap="$(mktemp -d)"; cp -p "$ent_hd"/* "$ent_snap"/ 2>/dev/null || true
   # claude-code is the main harness, so it is always wired (a repo with only
   # .opencode got an empty recap). Others where the repo has their dir; add a
   # case here when a new one shows up.
@@ -171,24 +171,25 @@ if command -v entire >/dev/null; then
   fi
   # An already-enabled repo keeps the agents it had at enable time, and an entire
   # upgrade leaves their hooks outdated. So refresh on every onboard: the agents
-  # above plus any status reports outdated. Verified with entire 0.14.1: agent add
-  # --force rewrites only the agent's config, keeps other hooks in
-  # .claude/settings.json, and touches neither git hooks nor the local-only flags.
+  # above plus any status reports outdated.
   if /usr/bin/grep -q '"push_sessions": *false' "$ent_settings" 2>/dev/null \
     && /usr/bin/grep -q '"telemetry": *false' "$ent_settings" 2>/dev/null; then
     ent_outdated="$(cd "$repo" && entire status --json 2>/dev/null | jq -r '.hooks_outdated[]?' 2>/dev/null || true)"
-    # agent add (and configure) also rewrite the git hooks: Caskroom pin, no
-    # .entire/settings.json guard (entire 0.14.1). An enabled repo already has
-    # its hooks, so snapshot them and put them back.
-    ent_hd="$(git -C "$repo" config core.hooksPath || true)"; ent_hd="${ent_hd:-$repo/.git/hooks}"
-    ent_snap="$(mktemp -d)"; cp -p "$ent_hd"/* "$ent_snap"/ 2>/dev/null || true
     for agent in $(printf '%s\n' $ent_agents $ent_outdated | sort -u); do
       (cd "$repo" && ENTIRE_TELEMETRY_OPTOUT=1 ENTIRE_NO_AUTO_UPDATE=1 \
         entire agent add --force "$agent") >/dev/null 2>&1 || true
     done
-    cp -p "$ent_snap"/* "$ent_hd"/ 2>/dev/null || true; rm -rf "$ent_snap"
     echo "onboard: entire agents refreshed ($(printf '%s ' $ent_agents $ent_outdated | xargs -n1 | sort -u | xargs))"
+    # Clone-level policy: checkpoints never upload on git push, even if
+    # push_sessions is bypassed.
+    ent_pol_f="$repo/.git/entire/checkpoint-push-policy"
+    if ! { [[ -f "$ent_pol_f" ]] && [[ "$(tr -d '[:space:]' < "$ent_pol_f")" == "manual" ]]; }; then
+      (cd "$repo" && ENTIRE_TELEMETRY_OPTOUT=1 ENTIRE_NO_AUTO_UPDATE=1 \
+        entire configure --checkpoint-push-policy manual) >/dev/null 2>&1 || true
+      echo "onboard: entire checkpoint-push-policy set to manual"
+    fi
   fi
+  cp -p "$ent_snap"/* "$ent_hd"/ 2>/dev/null || true; rm -rf "$ent_snap"
 else
   echo "onboard: entire not installed"
 fi

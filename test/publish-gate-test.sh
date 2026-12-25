@@ -74,5 +74,53 @@ rc=0
 "$root/bin/atlas" publish-gate "$r_priv" --visibility private --skip-prek >/dev/null 2>&1 || rc=$?
 check "private repo with unsafe .entire/settings.json fails" "1" "$rc"
 
+# 6. Stack-aware 12h quality sweep checks .nvmrc + DESIGN.md and caches for 12h
+r_node="$sandbox/node-app"
+make_repo "$r_node"
+echo '{"name":"demo"}' >"$r_node/package.json"
+echo '# Design' >"$r_node/DESIGN.md"
+mkdir -p "$sandbox/bin-design"
+cat >"$sandbox/bin-design/design.md" <<'STUB'
+#!/bin/sh
+echo "design.md $*" >>"$SANDBOX_LOG"
+exit 0
+STUB
+chmod +x "$sandbox/bin-design/design.md"
+stamps="$sandbox/stamps"
+logf="$sandbox/design.log"
+: >"$logf"
+out_s1="$(PATH="$sandbox/bin-design:$PATH" SANDBOX_LOG="$logf" ATLAS_QUALITY_STAMP_DIR="$stamps" \
+  "$root/bin/atlas" publish-gate "$r_node" --visibility private --skip-prek 2>&1)"
+check "stack sweep warns missing .nvmrc" "yes" "$(grep -q 'stack(node): missing \.nvmrc' <<<"$out_s1" && echo yes || echo no)"
+check "stack sweep runs @google/design.md lint on DESIGN.md" "yes" "$(grep -q '^design\.md lint DESIGN\.md$' "$logf" && echo yes || echo no)"
+out_s2="$(PATH="$sandbox/bin-design:$PATH" SANDBOX_LOG="$logf" ATLAS_QUALITY_STAMP_DIR="$stamps" \
+  "$root/bin/atlas" publish-gate "$r_node" --visibility private --skip-prek 2>&1)"
+check "second run within 12h uses cache stamp" "yes" "$(grep -q 'stack quality sweep fresh (<12h' <<<"$out_s2" && echo yes || echo no)"
+
+# 7. Extended stack checks: TS (tsc --noEmit), Go (go vet), Docker (trivy config), GHA (actionlint)
+r_multi="$sandbox/multi-stack"
+make_repo "$r_multi"
+mkdir -p "$r_multi/node_modules/.bin" "$r_multi/.github/workflows" "$sandbox/bin-multi"
+echo '{"name":"ts"}' >"$r_multi/package.json"
+echo '22' >"$r_multi/.nvmrc"
+echo '{}' >"$r_multi/tsconfig.json"
+echo 'module demo' >"$r_multi/go.mod"
+echo 'FROM scratch' >"$r_multi/Dockerfile"
+echo 'on: push' >"$r_multi/.github/workflows/ci.yml"
+for tool in go trivy actionlint; do
+  printf '#!/bin/sh\necho "%s $*" >>"$SANDBOX_LOG"\nexit 0\n' "$tool" >"$sandbox/bin-multi/$tool"
+  chmod +x "$sandbox/bin-multi/$tool"
+done
+printf '#!/bin/sh\necho "tsc $*" >>"$SANDBOX_LOG"\nexit 0\n' >"$r_multi/node_modules/.bin/tsc"
+chmod +x "$r_multi/node_modules/.bin/tsc"
+mlog="$sandbox/multi.log"
+: >"$mlog"
+PATH="$sandbox/bin-multi:$PATH" SANDBOX_LOG="$mlog" ATLAS_QUALITY_STAMP_DIR="$stamps" \
+  "$root/bin/atlas" publish-gate "$r_multi" --visibility private --skip-prek --deep >/dev/null 2>&1
+check "stack sweep runs tsc --noEmit" "yes" "$(grep -q '^tsc --noEmit$' "$mlog" && echo yes || echo no)"
+check "stack sweep runs go vet" "yes" "$(grep -q '^go vet \./\.\.\.$' "$mlog" && echo yes || echo no)"
+check "stack sweep runs trivy config on Dockerfile" "yes" "$(grep -q '^trivy config ' "$mlog" && echo yes || echo no)"
+check "stack sweep runs actionlint on workflows" "yes" "$(grep -q '^actionlint ' "$mlog" && echo yes || echo no)"
+
 (( fails == 0 )) || { echo "FAILED: $fails"; exit 1; }
 echo "ALL OK"

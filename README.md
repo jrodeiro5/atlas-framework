@@ -74,6 +74,7 @@ flowchart LR
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/entity-model.md](docs/entity-model.md).
+For the reasoning behind it, read [the article](https://javierrodeiro.com/blog/machine-map-for-ai-coding-agents/).
 
 ## CLI reference
 
@@ -100,6 +101,8 @@ atlas github diff                          # compare the last two GitHub snapsho
 
 # Specs, PR evidence & graph checks
 atlas spec list|check|impact [paths...]    # check docs/specs/*.md contracts
+atlas adr active|superseded|all [repo]     # list docs/adr/ by status, no search ranking involved
+atlas adr check [repo]                     # flag unknown statuses and broken "superseded by" links
 atlas pr-evidence [range]                  # run sem certify, ripwire quality-delta, agent-strace
 atlas graph-check [--strict]               # check broken links and orphan entity docs
 atlas friction [--undocumented]            # show recurring deja errors not covered in docs
@@ -112,6 +115,7 @@ Run `atlas help` for all options.
 ```bash
 atlas publish-gate .                       # reads visibility from github-graph.db, then gh repo view
 atlas publish-gate . --visibility public   # force public rules
+atlas publish-gate . --deep                # run the stack linters now, not every 12 h
 ```
 
 | Check | Public / unknown | Private |
@@ -122,6 +126,7 @@ atlas publish-gate . --visibility public   # force public rules
 | `$HOME` in root docs | fail | warn (third-party) |
 | `gh secure` & alerts | warn | skip |
 | `ripwire --quality-delta` | warn | warn |
+| Stack linters you have installed (`ruff`, `bandit`, `tsc`, `go vet`, `trivy`, `actionlint`, `shellcheck`…) | warn | warn |
 
 <details>
 <summary><b>Requirements and optional tools</b></summary>
@@ -141,7 +146,7 @@ Only the first four rows are required.
 | [OpenWiki](https://github.com/langchain-ai/openwiki) + LiteLLM | Opt-in (`ATLAS_OPENWIKI=1`) wiki pages |
 | [deja](https://github.com/Giammarco-Ferranti/deja) | Session error lookup in `atlas friction` |
 
-Pinned versions are in [.tool-pins/](.tool-pins).
+The pinned OpenWiki version is in [.tool-pins/](.tool-pins).
 
 </details>
 

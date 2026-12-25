@@ -58,6 +58,7 @@ cat >"$sandbox/stubs/entire" <<STUB
 #!/bin/bash
 echo "entire \$*" >>"$calls"
 if [[ \$1 == agent ]]; then hd=\$(git config core.hooksPath); echo clobbered >"\$hd/post-commit"; exit 0; fi
+if [[ \$1 == enable ]]; then hd=\$(git config core.hooksPath); [[ -n \$hd ]] && echo clobbered-by-enable >"\$hd/post-commit"; fi
 [[ \$1 == enable ]] || exit 0
 mkdir -p .entire
 {
@@ -99,6 +100,7 @@ grep -q "entire enable" "$calls" || fail "onboard did not enable entire in a pri
 grep -q -- "--skip-push-sessions" "$calls" || fail "entire enabled without --skip-push-sessions — session logs would push"
 grep -q -- "--telemetry=false" "$calls" || fail "entire enabled without --telemetry=false — telemetry defaults true"
 grep -q "entire agent add --force claude-code" "$calls" || fail "onboard did not wire claude-code into entire"
+grep -q "entire configure --checkpoint-push-policy manual" "$calls" || fail "onboard did not set entire checkpoint-push-policy to manual"
 ! grep -q clobbered "$root/hooks/post-commit" || fail "entire agent add clobbered the shared hooks and onboard did not restore them"
 echo "ok: onboard"
 
@@ -306,7 +308,7 @@ for t in marker-check atlas-pointer atlas-run-state cascade-agents-symlink casca
          entity-graph-check stale-after mcp-entity friction lifted-links \
          wiki-lock-cap generated-only \
          session-context prompt-context new-folder-claude-md byte-stable-docs \
-         pre-push-chain baseline-check publish-gate github-atlas pr-evidence retired-check; do
+         pre-push-chain baseline-check publish-gate github-atlas pr-evidence retired-check atlas-adr; do
   bash "$root/test/$t-test.sh" >/dev/null 2>&1 || fail "$t-test.sh (re-run it directly for the output)"
   echo "ok: $t"
 done
