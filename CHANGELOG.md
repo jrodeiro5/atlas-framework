@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0 — 2026-12-25
+
+- **`atlas adr`:** lists `docs/adr/` by status (`active`, `superseded`,
+  `proposed`, `retired`, `all`, with `--json`). `atlas adr check` flags
+  unknown statuses and broken "superseded by" links.
+- **Stack linters in `atlas publish-gate`:** runs the linters you have installed
+  for the repo's stack (Python, Node/TypeScript, Go, Docker, GitHub Actions,
+  shell, `DESIGN.md`). Findings are warnings. Runs at most every 12 hours per
+  repo; `--deep` forces it.
+- **Onboarding:** `entire enable` can no longer overwrite the shared git hooks,
+  and the Entire checkpoint push policy is set to `manual`.
+- **Onboarding:** no more version drift warnings for GitNexus and CodeAlmanac,
+  retired in 0.3.0. Only OpenWiki keeps a pin.
+- **`atlas check`:** reports leftover `almanac/` folders.
+
 ## 0.3.0 — 2026-12-24
 
 **Breaking:** GitNexus and CodeAlmanac are retired from `atlas onboard` and the

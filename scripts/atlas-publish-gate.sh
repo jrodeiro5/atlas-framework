@@ -1,6 +1,6 @@
 #!/bin/bash
 # atlas-publish-gate.sh [repo] [--visibility public|private] [--skip-prek]
-# Pre-publish gate  with distinct rules for public vs
+# Pre-publish gate with distinct rules for public vs
 # private repositories:
 #   - Always: prek run --all-files (unless --skip-prek) + ripwire --quality-delta (advisory)
 #   - Public (or unknown visibility, fail-closed):
@@ -19,14 +19,16 @@ repo="."
 vis_override=""
 skip_prek=0
 strict=0
+deep=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --visibility) vis_override="${2:?missing visibility}"; shift 2 ;;
     --skip-prek)  skip_prek=1; shift ;;
     --strict)     strict=1; shift ;;
+    --deep)       deep=1; shift ;;
     -h|--help)
-      echo "usage: atlas publish-gate [repo] [--visibility public|private] [--skip-prek] [--strict]"
+      echo "usage: atlas publish-gate [repo] [--visibility public|private] [--skip-prek] [--strict] [--deep]"
       exit 0 ;;
     *) repo="$1"; shift ;;
   esac
@@ -98,9 +100,9 @@ fi
 
 # 3. Visibility-specific rules
 if [[ "$visibility" == "public" ]]; then
-  # : no Entire session capture in public repos
+  # No Entire session capture in public repos
   if [[ -e "$repo/.entire" ]]; then
-    fail ".entire/ present in public repo "
+    fail ".entire/ present in public repo (checkpoints are session transcripts)"
   else
     pass "no .entire/ in public repo"
   fi
@@ -143,7 +145,7 @@ else
        && grep -q '"telemetry": *false' "$repo/.entire/settings.json"; then
       pass "entire local-only policy pinned"
     else
-      fail ".entire/settings.json missing push_sessions:false or telemetry:false "
+      fail ".entire/settings.json missing push_sessions:false or telemetry:false"
     fi
   fi
 
@@ -162,6 +164,80 @@ if command -v ripwire >/dev/null 2>&1; then
   else
     pass "ripwire --quality-delta"
   fi
+fi
+
+# 5. Stack-aware quality sweep (at least once every 12h per repo, or --deep)
+stamp_dir="${ATLAS_QUALITY_STAMP_DIR:-$HOME/.local/state/atlas/quality-stamp}"
+stamp_file="$stamp_dir/$name"
+now_epoch="$(date +%s)"
+last_epoch=0
+[[ -f "$stamp_file" ]] && last_epoch="$(cat "$stamp_file" 2>/dev/null || echo 0)"
+[[ "$last_epoch" =~ ^[0-9]+$ ]] || last_epoch=0
+if (( deep )) || (( now_epoch - last_epoch >= 43200 )); then
+  # Python stack
+  if [[ -f "$repo/pyproject.toml" ]] || compgen -G "$repo/*.py" >/dev/null 2>&1 || compgen -G "$repo/scripts/*.py" >/dev/null 2>&1; then
+    if command -v ruff >/dev/null 2>&1; then
+      (cd "$repo" && ruff check --quiet . >/dev/null 2>&1) && pass "stack(python): ruff check" || warn "stack(python): ruff check reported findings"
+    fi
+    if command -v bandit >/dev/null 2>&1; then
+      (cd "$repo" && bandit -q -r -ll --exclude .venv,venv,node_modules,test,tests . >/dev/null 2>&1) && pass "stack(python): bandit (-ll)" || warn "stack(python): bandit reported medium/high findings"
+    fi
+    if [[ -f "$repo/pyproject.toml" ]] && command -v ty >/dev/null 2>&1; then
+      (cd "$repo" && ty check >/dev/null 2>&1) && pass "stack(python): ty check" || warn "stack(python): ty check reported findings"
+    fi
+  fi
+
+  # Node / JS / TS stack
+  if [[ -f "$repo/package.json" ]]; then
+    if [[ -f "$repo/.nvmrc" ]]; then
+      pass "stack(node): .nvmrc present"
+    else
+      warn "stack(node): missing .nvmrc"
+    fi
+    if [[ -x "$repo/node_modules/.bin/knip" ]]; then
+      (cd "$repo" && ./node_modules/.bin/knip --no-progress >/dev/null 2>&1) && pass "stack(node): knip" || warn "stack(node): knip reported unused files/deps"
+    fi
+    if [[ -f "$repo/biome.json" ]] && command -v biome >/dev/null 2>&1; then
+      (cd "$repo" && biome check . >/dev/null 2>&1) && pass "stack(node): biome" || warn "stack(node): biome reported findings"
+    fi
+    if [[ -f "$repo/tsconfig.json" && -x "$repo/node_modules/.bin/tsc" ]]; then
+      (cd "$repo" && ./node_modules/.bin/tsc --noEmit >/dev/null 2>&1) && pass "stack(ts): tsc --noEmit" || warn "stack(ts): tsc --noEmit reported type errors"
+    fi
+  fi
+
+  # Go stack
+  if [[ -f "$repo/go.mod" ]] && command -v go >/dev/null 2>&1; then
+    (cd "$repo" && go vet ./... >/dev/null 2>&1) && pass "stack(go): go vet" || warn "stack(go): go vet reported findings"
+  fi
+
+  # Docker / IaC stack
+  if { compgen -G "$repo/Dockerfile*" >/dev/null 2>&1 || compgen -G "$repo/*compose*.yml" >/dev/null 2>&1 || compgen -G "$repo/*compose*.yaml" >/dev/null 2>&1; } && command -v trivy >/dev/null 2>&1; then
+    (cd "$repo" && trivy config --severity HIGH,CRITICAL --exit-code 1 --quiet . >/dev/null 2>&1) && pass "stack(docker): trivy config" || warn "stack(docker): trivy config reported HIGH/CRITICAL findings"
+  fi
+
+  # GitHub Actions workflows
+  if { compgen -G "$repo/.github/workflows/*.yml" >/dev/null 2>&1 || compgen -G "$repo/.github/workflows/*.yaml" >/dev/null 2>&1; } && command -v actionlint >/dev/null 2>&1; then
+    (cd "$repo" && actionlint >/dev/null 2>&1) && pass "stack(gha): actionlint" || warn "stack(gha): actionlint reported findings"
+  fi
+
+  # Shell stack
+  if compgen -G "$repo/scripts/*.sh" >/dev/null 2>&1 && command -v shellcheck >/dev/null 2>&1; then
+    (cd "$repo" && shellcheck -S error scripts/*.sh >/dev/null 2>&1) && pass "stack(shell): shellcheck (-S error)" || warn "stack(shell): shellcheck reported errors"
+  fi
+
+  # DESIGN.md (Google @google/design.md spec linter)
+  if [[ -f "$repo/DESIGN.md" ]]; then
+    if command -v design.md >/dev/null 2>&1; then
+      (cd "$repo" && design.md lint DESIGN.md >/dev/null 2>&1) && pass "design: DESIGN.md passes @google/design.md lint" || warn "design: DESIGN.md failed @google/design.md lint"
+    else
+      warn "design: DESIGN.md present (install @google/design.md or run: pnpm dlx @google/design.md lint DESIGN.md)"
+    fi
+  fi
+
+  mkdir -p "$stamp_dir"
+  printf '%s\n' "$now_epoch" > "$stamp_file"
+else
+  pass "stack quality sweep fresh (<12h; pass --deep to force)"
 fi
 
 (( fails == 0 ))

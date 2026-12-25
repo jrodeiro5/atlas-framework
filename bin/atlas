@@ -41,6 +41,7 @@ case "${1:-status}" in
   services) exec "$root/scripts/service-atlas.sh" ;;
   check)    shift; exec "$root/scripts/atlas-check.sh" "$@" ;;
   spec)     shift; exec python3 "$root/scripts/atlas-spec.py" "$@" ;;
+  adr)      shift; exec python3 "$root/scripts/atlas-adr.py" "$@" ;;
   github)   shift; exec python3 "$root/scripts/github-atlas.py" "$@" ;;
   pr-evidence) shift; exec "$root/scripts/atlas-pr-evidence.sh" "$@" ;;
   publish-gate) shift; exec "$root/scripts/atlas-publish-gate.sh" "$@" ;;
@@ -63,9 +64,12 @@ usage: atlas <command>
   services         regenerate ~/wiki/atlas/services/*.md from LaunchAgents (service-atlas.sh)
   check            drift gate: wiring, staleness, qmd coverage (atlas-check.sh)
   spec list|check|impact [paths...]  repository behavior contracts (docs/specs/)
+  adr active|superseded|proposed|retired|all|check [repo] [--json]
+                   list docs/adr/ by status; check flags broken supersession links
   github scan|audit|lose|diff|posture  local SQLite graph of GitHub repos, access, and gh-secure posture
   pr-evidence [range] [--no-trace]  read-only PR evidence: sem certify + ripwire quality-delta + agent-strace
-  publish-gate [repo] [--visibility public|private]  pre-publish gate (public vs private rules)
+  publish-gate [repo] [--visibility public|private] [--deep]  pre-publish gate (public vs private rules);
+                   linters for the repo's stack run every 12 h, or now with --deep
   onboard <repo>   idempotent bootstrap: hooksPath + baseline check + verify
   cascade <repo>   run the post-commit refresh chain by hand (hooks call this)
   pointer <repo>   write/refresh the atlas back-reference block in CLAUDE.md
@@ -88,7 +92,7 @@ EOF
   # proceed believing it ran something it did not
   *)
     echo "atlas: unknown command '$1'" >&2
-    echo "valid: scan services check spec github pr-evidence publish-gate onboard cascade pointer graph-check friction reads session-context prompt-context status help" >&2
+    echo "valid: scan services check spec adr github pr-evidence publish-gate onboard cascade pointer graph-check friction reads session-context prompt-context status help" >&2
     exit 2
     ;;
 esac
