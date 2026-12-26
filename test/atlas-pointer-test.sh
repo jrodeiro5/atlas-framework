@@ -178,5 +178,20 @@ else
   fail "inverted convention: AGENTS.md was pointed back at CLAUDE.md"
 fi
 
+# --- 10. push rule: PR-only for listed repos, direct push for the rest ---------
+printf 'acme/site.example\n' > "$tmp/pr-only"
+for c in "https://github.com/acme/site.example.git|only takes changes through a PR" \
+         "https://github.com/acme/demo.git|Bypassed rule violations"; do
+  r="$tmp/push-${#c}"; mkdir -p "$r"
+  git -C "$r" init -q && git -C "$r" remote add origin "${c%%|*}"
+  ATLAS_PR_ONLY_REPOS="$tmp/pr-only" "$pointer" "$r" >/dev/null 2>&1
+  n="$(grep -cE 'only takes changes through a PR|Bypassed rule violations' "$r/CLAUDE.md")"
+  if [[ $n == 1 ]] && grep -q "${c##*|}" "$r/CLAUDE.md" && grep -qF '`gh api repos/{owner}/{repo}/commits/<sha>/check-runs' "$r/AGENTS.md"; then
+    pass "push rule: ${c##*|}"
+  else
+    fail "push rule: wrong wording for ${c%%|*}"
+  fi
+done
+
 ((fails)) && { printf '\n%d FAIL\n' "$fails"; exit 1; }
 printf '\nall checks passed\n'

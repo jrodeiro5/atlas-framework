@@ -33,7 +33,7 @@ Running `atlas scan` and `atlas publish-gate` on a local workspace:
 |---|---|
 | **Wiki files** | One markdown doc per repo and service in `~/wiki/atlas/`, searched with `qmd`. |
 | **ADRs & lessons** | Links your `docs/adr/` and `docs/lessons/` files from each repo page. |
-| **Git hooks** | Runs `prek` on commit, chains local `pre-push` hooks, ignores linked worktrees. |
+| **Git hooks** | Runs `prek` on commit, chains local `pre-push` hooks, ignores linked worktrees. Can refuse direct pushes to `main` in repos you list. |
 | **Publish gate** | Catches missing root files, `$HOME` paths or `.entire/` before a public push. |
 | **GitHub DB** | Stores `gh api` and `gh secure` snapshots in local SQLite for offline checks. |
 
@@ -105,10 +105,22 @@ atlas adr active|superseded|all [repo]     # list docs/adr/ by status, no search
 atlas adr check [repo]                     # flag unknown statuses and broken "superseded by" links
 atlas pr-evidence [range]                  # run sem certify, ripwire quality-delta, agent-strace
 atlas graph-check [--strict]               # check broken links and orphan entity docs
-atlas friction [--undocumented]            # show recurring deja errors not covered in docs
 ```
 
 Run `atlas help` for all options.
+
+## PR-only repos
+
+For repos where a push to `main` deploys production, list them one `owner/repo` per line in
+`~/.config/atlas/pr-only-repos` (or the file in `$ATLAS_PR_ONLY_REPOS`). No file, no guard.
+
+```bash
+mkdir -p ~/.config/atlas && echo "acme/website" >> ~/.config/atlas/pr-only-repos
+ATLAS_ALLOW_MAIN_PUSH=1 git push           # let one push through
+```
+
+`hooks/pre-push` then refuses pushes to `main` or `master` there, and `atlas pointer` tells agents to open a PR.
+It is a local guard: `git push --no-verify` skips it, so keep branch protection on GitHub.
 
 ## Publish gate
 
@@ -144,7 +156,6 @@ Only the first four rows are required.
 | [Entire](https://github.com/entireio/cli) | Local checkpoints in private repos |
 | [sem](https://github.com/Ataraxy-Labs/sem), `ripwire`, `agent-strace` | Read-only output in `atlas pr-evidence` |
 | [OpenWiki](https://github.com/langchain-ai/openwiki) + LiteLLM | Opt-in (`ATLAS_OPENWIKI=1`) wiki pages |
-| [deja](https://github.com/Giammarco-Ferranti/deja) | Session error lookup in `atlas friction` |
 
 The pinned OpenWiki version is in [.tool-pins/](.tool-pins).
 

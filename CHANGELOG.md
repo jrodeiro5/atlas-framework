@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 — 2026-12-26
+
+**Breaking:** `atlas friction` and `atlas prompt-context` are removed. If you
+wired `atlas prompt-context` as a `UserPromptSubmit` hook, delete that hook
+before updating: an unknown command exits 2, which makes Claude Code block the
+prompt.
+
+- **PR-only repos:** `hooks/pre-push` refuses direct pushes to `main` or
+  `master` in the repos listed in `~/.config/atlas/pr-only-repos`. Off until
+  you create that file. `ATLAS_ALLOW_MAIN_PUSH=1` lets one push through.
+- **`atlas pointer`:** the `CLAUDE.md` block now tells agents to check the
+  commit's CI after a push, and to open a PR in PR-only repos.
+- **`atlas scan`:** fetches GitHub Actions status 8 repos at a time. On a
+  machine where those calls took 53 s of a 66 s scan, it now takes 22 s.
+- **Fixed:** the `CLAUDE.md` block no longer describes `almanac/`, retired in
+  0.3.0.
+
 ## 0.4.0 — 2026-12-25
 
 - **`atlas adr`:** lists `docs/adr/` by status (`active`, `superseded`,

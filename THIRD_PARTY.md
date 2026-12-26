@@ -14,7 +14,6 @@ No third-party code is vendored in this repo. Atlas shells out to the tools belo
 | [Entire](https://github.com/entireio/cli) | MIT | Local session checkpoints | optional |
 | [sem](https://github.com/Ataraxy-Labs/sem) | MIT | `atlas pr-evidence` | optional |
 | `ripwire` | MIT | `ripwire --quality-delta` | optional |
-| [deja](https://github.com/Giammarco-Ferranti/deja) | MIT | `atlas friction` | optional |
 | [OpenWiki](https://github.com/langchain-ai/openwiki) | MIT | Opt-in repo wiki (`ATLAS_OPENWIKI=1`) | optional |
 | [LiteLLM](https://github.com/BerriAI/litellm) | MIT | Local proxy for OpenWiki | optional |
 | [pass](https://www.passwordstore.org) | GPL-2.0-or-later | Env secret store | optional |

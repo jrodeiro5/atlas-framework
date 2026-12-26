@@ -86,7 +86,7 @@ OpenWiki runs only with `ATLAS_OPENWIKI=1`, serialized by `scripts/with-wiki-loc
 
 ```text
 hooks/pre-commit          fails if prek or .pre-commit-config.yaml is missing, then runs prek
-hooks/pre-push            prints cached posture, runs ripwire --quality-delta, chains local pre-push
+hooks/pre-push            refuses main/master pushes in PR-only repos, then chains the local pre-push
 scripts/atlas-publish-gate.sh   public/unknown: strict 5-file + no .entire/ + no $HOME; private: warns
 scripts/github-atlas.py   snapshots repos, rulesets, alerts and gh secure to ~/.local/share/atlas/github-graph.db
 scripts/atlas-check.sh    read-only drift check (exit 1 on failure, never edits files)
