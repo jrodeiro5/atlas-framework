@@ -125,7 +125,7 @@ It is a local guard: `git push --no-verify` skips it, so keep branch protection 
 ## Publish gate
 
 ```bash
-atlas publish-gate .                       # reads visibility from github-graph.db, then gh repo view
+atlas publish-gate .                       # asks gh for visibility, then github-graph.db
 atlas publish-gate . --visibility public   # force public rules
 atlas publish-gate . --deep                # run the stack linters now, not every 12 h
 ```

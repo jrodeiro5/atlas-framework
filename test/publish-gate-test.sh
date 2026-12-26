@@ -122,5 +122,31 @@ check "stack sweep runs go vet" "yes" "$(grep -q '^go vet \./\.\.\.$' "$mlog" &&
 check "stack sweep runs trivy config on Dockerfile" "yes" "$(grep -q '^trivy config ' "$mlog" && echo yes || echo no)"
 check "stack sweep runs actionlint on workflows" "yes" "$(grep -q '^actionlint ' "$mlog" && echo yes || echo no)"
 
+# 8. Visibility: gh live beats the snapshot; the snapshot answers when gh fails; neither = public
+r_vis="$sandbox/vis"
+make_repo "$r_vis"
+git -C "$r_vis" remote add origin https://github.com/acme/site.example.git
+mkdir -p "$sandbox/bin-gh"
+printf '#!/bin/sh\n[ -n "$GH_PRIVATE" ] || exit 1\necho "$GH_PRIVATE"\n' >"$sandbox/bin-gh/gh"
+chmod +x "$sandbox/bin-gh/gh"
+vis_db="$sandbox/vis.db"
+python3 - "$root/scripts/github-atlas.py" "$vis_db" <<'PY'
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("ga", sys.argv[1])
+ga = importlib.util.module_from_spec(spec); spec.loader.exec_module(ga)
+c = ga.connect(pathlib.Path(sys.argv[2]))
+c.execute("INSERT INTO snapshots (id, taken_at, viewer) VALUES (1, '2026-01-01T00:00:00Z', 'acme')")
+c.execute("INSERT INTO repo_posture (snapshot_id, repo, visibility, archived, fork, default_branch, branch_protected) VALUES (1, 'acme/site.example', 'private', 0, 0, 'main', 0)")
+c.commit()
+PY
+vis_of() { # <gh isPrivate answer, empty = gh fails> <db>
+  PATH="$sandbox/bin-gh:$PATH" GH_PRIVATE="$1" ATLAS_GITHUB_DB="$2" ATLAS_QUALITY_STAMP_DIR="$stamps" \
+    "$root/bin/atlas" publish-gate "$r_vis" --skip-prek 2>/dev/null | sed -nE 's/.*visibility=([a-z]+).*/\1/p' || true
+}
+check "stale private snapshot: gh says public" "public" "$(vis_of false "$vis_db")"
+check "gh says private" "private" "$(vis_of true "$sandbox/none.db")"
+check "gh fails: snapshot answers" "private" "$(vis_of '' "$vis_db")"
+check "gh fails, no snapshot: public" "public" "$(vis_of '' "$sandbox/none.db")"
+
 (( fails == 0 )) || { echo "FAILED: $fails"; exit 1; }
 echo "ALL OK"
