@@ -14,12 +14,14 @@ mkdir -p "$OUT"
 _rs="$HERE/atlas-run-state.sh"
 _run_id="$("$_rs" begin repo-atlas --kind scan --operation repo-scan \
   --trigger "${ATLAS_TRIGGER:-launchd}" --pid $$ 2>/dev/null || true)"
+_ci=""     # tmp dir with the prefetched CI tables
 _lock=""   # set only once this process owns it, so the skip path never frees someone else's
 _finish_run() {
   local rc=$?
   # `[[ ]] && rm` as a bare statement returns 1 when _lock is empty, and under
   # set -e that aborts this function before it ever records the run. if, not &&.
   if [[ -n $_lock ]]; then rm -rf "$_lock"; fi
+  if [[ -n $_ci ]]; then rm -rf "$_ci"; fi
   [[ -n $_run_id ]] || return 0
   if ((rc == 0)); then
     "$_rs" finish "$_run_id" --exit-code 0 --status succeeded >/dev/null 2>&1 || true
@@ -85,7 +87,7 @@ flatten_links() { # a markdown link to a relative target is prose here, not an e
 }
 
 # ponytail: surfaces scheduled CI + consecutive-failure count so a cold agent sees
-# dead crons; one gh call per remote repo, weekly job so latency is fine. Silent
+# dead crons; one gh call per remote repo, prefetched 8 at a time below. Silent
 # on gh failure — atlas scan must never break on network.
 wf_table() {
   local rem="$1"
@@ -133,6 +135,18 @@ fi
 before=()
 for f in "$OUT"/*.md; do [[ -f $f ]] && before+=("$(basename "$f")"); done
 
+# CI tables first, 8 gh calls at a time: in series they were 53 s of a 66 s scan (2026-12-25)
+_ci="$(mktemp -d)"
+n=0
+while IFS= read -r gitdir; do
+  [[ -f "${gitdir%/.git}/.atlas-ignore" ]] && continue
+  rem="$(git -C "${gitdir%/.git}" remote get-url origin 2>/dev/null | sed -E 's#(git@|https://)##; s#\.git$##' || true)"
+  [[ -n $rem ]] || continue
+  wf_table "$rem" > "$_ci/${rem//\//_}" &
+  n=$((n + 1)); if ((n % 8 == 0)); then wait; fi
+done < <(find "$DEV" -maxdepth 3 -name .git -type d 2>/dev/null | sort)
+wait
+
 generated=()
 index_entries=()
 while IFS= read -r gitdir; do
@@ -175,7 +189,7 @@ while IFS= read -r gitdir; do
   # Empty for repos with neither — never fails the scan.
   fold="$("$HERE/adr-fold.sh" "$repo" 2>/dev/null || true)"
 
-  wf="$(wf_table "$remote")"
+  wf="$(cat "$_ci/${remote//\//_}" 2>/dev/null || true)"
   [[ -n $wf ]] && wf=$'## Workflows\n\n| workflow | last run | status | consecutive failures |\n|---|---|---|---|\n'"$wf"
 
   services=""

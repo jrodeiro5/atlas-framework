@@ -595,7 +595,7 @@ ATLAS = os.path.join(os.path.dirname(os.path.dirname(
 # The whole write surface: `atlas <name> [repo]`. name -> (takes a repo,
 # changes things).
 ACTIONS = {"status": (False, False), "check": (False, False),
-           "graph-check": (False, False), "friction": (False, False),
+           "graph-check": (False, False),
            "reads": (False, False), "upstream": (False, True),
            "scan": (False, True), "services": (False, True),
            "cascade": (True, True), "onboard": (True, True),

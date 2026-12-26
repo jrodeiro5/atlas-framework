@@ -4,6 +4,20 @@
 # Pre-push hook: push session logs alongside user's push
 # $1 is the remote name (e.g., "origin")
 if [ ! -f .entire/settings.json ]; then :; elif [ -x '/opt/homebrew/bin/entire' ]; then if _entire_refs="$(mktemp "${TMPDIR:-/tmp}/entire-pre-push.XXXXXX" 2>/dev/null)"; then if cat > "$_entire_refs"; then ENTIRE_PRE_PUSH_STDIN_REFS=1 '/opt/homebrew/bin/entire' hooks git pre-push "$1" < "$_entire_refs" || { _entire_status=$?; rm -f "$_entire_refs"; exit "$_entire_status"; }; exec < "$_entire_refs"; rm -f "$_entire_refs"; else rm -f "$_entire_refs"; printf '%s\n' '[entire] could not save git'\''s pre-push ref list (is TMPDIR full?); stopping the push so the hooks after Entire don'\''t run without it' >&2; exit 1; fi; else ENTIRE_PRE_PUSH_STDIN_REFS=0 '/opt/homebrew/bin/entire' hooks git pre-push "$1" < /dev/null || exit $?; fi; fi
+# atlas: repos listed in ~/.config/atlas/pr-only-repos (one owner/repo per line) only take PRs.
+# Refs are read once and handed back on stdin.
+_atlas_pr_only="${ATLAS_PR_ONLY_REPOS:-$HOME/.config/atlas/pr-only-repos}"
+_atlas_nwo="$(printf '%s' "${2:-}" | sed -nE 's#\.git$##; s#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p')"
+if [ -n "$_atlas_nwo" ] && [ -f "$_atlas_pr_only" ] && grep -qixF -- "$_atlas_nwo" "$_atlas_pr_only"; then
+  _atlas_refs="$(cat)"
+  if [ "${ATLAS_ALLOW_MAIN_PUSH:-0}" != "1" ] && printf '%s\n' "$_atlas_refs" | awk '$3 == "refs/heads/main" || $3 == "refs/heads/master" { f = 1 } END { exit !f }'; then
+    printf '[atlas pre-push] BLOCKED: %s only takes PRs; push a branch and open one. ATLAS_ALLOW_MAIN_PUSH=1 only if the user asks for it.\n' "$_atlas_nwo" >&2
+    exit 1
+  fi
+  exec <<EOF
+$_atlas_refs
+EOF
+fi
 # atlas: chain repo-local pre-push hook (preserving args and stdin refs)
 _atlas_git_common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
 if [ -n "$_atlas_git_common" ] && [ -x "$_atlas_git_common/hooks/pre-push" ]; then

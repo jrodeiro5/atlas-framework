@@ -49,10 +49,8 @@ case "${1:-status}" in
   cascade)  shift; exec "$root/scripts/atlas-cascade.sh" "$@" ;;
   pointer)  shift; exec "$root/scripts/atlas-pointer.sh" "$@" ;;
   graph-check) shift; exec "$root/scripts/entity-graph-check.py" "$@" ;;
-  friction) shift; exec "$root/scripts/atlas-friction.py" "$@" ;;
   reads)    exec "$root/scripts/atlas-reads.sh" ;;
   session-context) exec "$root/scripts/atlas-session-context.sh" ;;
-  prompt-context) exec "$root/scripts/atlas-prompt-context.sh" ;;
   status)   status ;;
   help|--help|-h)
     cat <<'EOF'
@@ -75,15 +73,9 @@ usage: atlas <command>
   pointer <repo>   write/refresh the atlas back-reference block in CLAUDE.md
   graph-check [--strict]  OKF link graph of the bundle: broken links and orphan
                    concepts. Counts the edges of the entity graph. Read-only, no LLM.
-  friction [--undocumented]  errors deja saw recur across sessions, and which
-                   page (if any) mentions them. The almanac mines the repo, deja
-                   mines the sessions; this reports the gap. Read-only, no LLM.
   reads            cache-hit report: which wiki pages were ever read (atlas-reads.sh)
   session-context  print the entity doc of the repo in the current directory;
                    silent outside a scanned repo. Wired as a SessionStart hook.
-  prompt-context   experiment, opt-in (ATLAS_OW_INJECT=1): push title+description of the repo's two
-                   openwiki pages nearest the prompt, raw qmd reranker score gates at ATLAS_OW_CUT (0.5). UserPromptSubmit hook;
-                   needs `qmd mcp --http --daemon`.
   status           entity doc count (default)
   help             this text
 EOF
@@ -92,7 +84,7 @@ EOF
   # proceed believing it ran something it did not
   *)
     echo "atlas: unknown command '$1'" >&2
-    echo "valid: scan services check spec adr github pr-evidence publish-gate onboard cascade pointer graph-check friction reads session-context prompt-context status help" >&2
+    echo "valid: scan services check spec adr github pr-evidence publish-gate onboard cascade pointer graph-check reads session-context status help" >&2
     exit 2
     ;;
 esac

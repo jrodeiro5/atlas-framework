@@ -305,9 +305,9 @@ for t in marker-check atlas-pointer atlas-run-state cascade-agents-symlink casca
          auto-commit \
          claims-check openwiki-llm-env repo-scan-lock run-state-pid \
          openwiki-authority \
-         entity-graph-check stale-after mcp-entity friction lifted-links \
+         entity-graph-check stale-after mcp-entity lifted-links \
          wiki-lock-cap generated-only \
-         session-context prompt-context new-folder-claude-md byte-stable-docs \
+         session-context new-folder-claude-md byte-stable-docs \
          pre-push-chain baseline-check publish-gate github-atlas pr-evidence retired-check atlas-adr; do
   bash "$root/test/$t-test.sh" >/dev/null 2>&1 || fail "$t-test.sh (re-run it directly for the output)"
   echo "ok: $t"
