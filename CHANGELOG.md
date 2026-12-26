@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed:** `atlas publish-gate` asks GitHub for the repo's visibility first and
+  uses the local snapshot only when `gh` fails. A repo made public after the
+  last `atlas github scan` was checked with the private rules.
+
 ## 0.5.0 — 2026-12-26
 
 **Breaking:** `atlas friction` and `atlas prompt-context` are removed. If you

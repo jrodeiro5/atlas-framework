@@ -43,14 +43,23 @@ pass() { printf '  ok   %s\n' "$*"; }
 
 # Resolve visibility + third-party status:
 # 1. explicit --visibility flag
-# 2. local github-graph.db posture (<50ms, no network)
-# 3. gh repo view fallback
+# 2. gh, live: a snapshot can still say private after a repo went public
+# 3. local github-graph.db posture, when gh cannot answer
 # 4. fail-closed: unknown visibility treated as public
 visibility="$vis_override"
 third_party="false"
 posture_json=""
 remote_url="$(git -C "$repo" remote get-url origin 2>/dev/null || true)"
-nwo="$(printf '%s' "$remote_url" | sed -nE 's#^.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#p')"
+nwo="$(printf '%s' "$remote_url" | sed -nE 's#\.git$##; s#^.*github\.com(:[0-9]+)?[:/]([^/]+/[^/]+)$#\2#p')"
+
+if [[ -z $visibility && -n $nwo ]] && command -v gh >/dev/null 2>&1; then
+  is_priv="$(gh repo view "$nwo" --json isPrivate -q .isPrivate 2>/dev/null || true)"
+  if [[ "$is_priv" == "true" ]]; then
+    visibility="private"
+  elif [[ "$is_priv" == "false" ]]; then
+    visibility="public"
+  fi
+fi
 
 if [[ -n $nwo ]] && [[ -f "${ATLAS_GITHUB_DB:-$HOME/.local/share/atlas/github-graph.db}" ]]; then
   posture_json="$(python3 "$root/scripts/github-atlas.py" posture "$nwo" --json 2>/dev/null || true)"
@@ -60,14 +69,6 @@ if [[ -n $nwo ]] && [[ -f "${ATLAS_GITHUB_DB:-$HOME/.local/share/atlas/github-gr
   fi
 fi
 
-if [[ -z $visibility ]] && command -v gh >/dev/null 2>&1; then
-  is_priv="$(cd "$repo" && gh repo view --json isPrivate -q .isPrivate 2>/dev/null || true)"
-  if [[ "$is_priv" == "true" ]]; then
-    visibility="private"
-  elif [[ "$is_priv" == "false" ]]; then
-    visibility="public"
-  fi
-fi
 [[ -z $visibility ]] && visibility="public"
 
 echo "== publish-gate: $name (visibility=$visibility, third_party=$third_party)"
