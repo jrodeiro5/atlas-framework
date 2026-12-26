@@ -142,7 +142,8 @@ while IFS= read -r gitdir; do
   [[ -f "${gitdir%/.git}/.atlas-ignore" ]] && continue
   rem="$(git -C "${gitdir%/.git}" remote get-url origin 2>/dev/null | sed -E 's#(git@|https://)##; s#\.git$##' || true)"
   [[ -n $rem ]] || continue
-  wf_table "$rem" > "$_ci/${rem//\//_}" &
+  key="${gitdir%/.git}"; key="${key#"$DEV"/}"  # per clone: two clones can share an origin
+  wf_table "$rem" > "$_ci/${key//\//%}" &
   n=$((n + 1)); if ((n % 8 == 0)); then wait; fi
 done < <(find "$DEV" -maxdepth 3 -name .git -type d 2>/dev/null | sort)
 wait
@@ -189,7 +190,7 @@ while IFS= read -r gitdir; do
   # Empty for repos with neither — never fails the scan.
   fold="$("$HERE/adr-fold.sh" "$repo" 2>/dev/null || true)"
 
-  wf="$(cat "$_ci/${remote//\//_}" 2>/dev/null || true)"
+  wf="$(cat "$_ci/${rel//\//%}" 2>/dev/null || true)"
   [[ -n $wf ]] && wf=$'## Workflows\n\n| workflow | last run | status | consecutive failures |\n|---|---|---|---|\n'"$wf"
 
   services=""

@@ -66,6 +66,9 @@ site=https://github.com/acme/site.example.git
 main="0 refs/heads/x 7777 refs/heads/main 8888"
 check "PR-only repo: push to main blocked" "1 " "$(push_to "$site" refs/heads/main 0)"
 check "PR-only repo: push to master blocked over ssh" "1 " "$(push_to git@github.com:acme/site.example.git refs/heads/master 0)"
+check "PR-only repo: push to main blocked over ssh port 443" "1 " "$(push_to ssh://git@ssh.github.com:443/acme/site.example.git refs/heads/main 0)"
+( cd "$repo" && ATLAS_PR_ONLY_REPOS="$sandbox/pr-only" HOOK_OUT="$sandbox/out5" "$root/hooks/pre-push" origin "$site" </dev/null )
+check "PR-only repo: empty stdin stays empty" "1" "$(wc -l <"$sandbox/out5" | tr -d ' ')"
 check "PR-only repo: branch push passes" "0 refs/heads/x 7777 refs/heads/feat 8888" "$(push_to "$site" refs/heads/feat 0)"
 check "PR-only repo: override passes" "$main" "$(push_to "$site" refs/heads/main 1)"
 check "unlisted repo: push to main passes" "$main" "$(push_to https://github.com/acme/demo.git refs/heads/main 0)"

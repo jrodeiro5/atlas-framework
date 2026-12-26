@@ -38,10 +38,10 @@ extra=""
 
 # Same list hooks/pre-push enforces.
 pr_only="${ATLAS_PR_ONLY_REPOS:-$HOME/.config/atlas/pr-only-repos}"
-nwo="$(git -C "$repo" remote get-url origin 2>/dev/null | sed -nE 's#\.git$##; s#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p' || true)"
+nwo="$(git -C "$repo" remote get-url --push origin 2>/dev/null | sed -nE 's#\.git$##; s#^.*github\.com(:[0-9]+)?[:/]([^/]+/[^/]+)$#\2#p' || true)"
 if [[ -n $nwo && -f $pr_only ]] && grep -qixF -- "$nwo" "$pr_only"; then
-  push_rule='- This repo only takes changes through a PR. The pre-push hook refuses direct pushes to the
-  default branch; do not bypass it unless the user asks for that push.'
+  push_rule='- This repo only takes changes through a PR. The pre-push hook refuses direct pushes to
+  `main` or `master`; do not bypass it unless the user asks for that push.'
 else
   push_rule='- If the user asked for a push to the default branch, the "Bypassed rule violations" notice is
   expected: do not report it.'
@@ -71,8 +71,9 @@ qmd query "<topic>"             # search every repo/service/config on this machi
 
 $push_rule
 - After a push, wait about 30 s and check that commit:
-  \`gh api repos/{owner}/{repo}/commits/<sha>/check-runs --jq '.check_runs[]|[.name,.status,.conclusion]|@tsv'\`.
-  No checks: say "no CI on push" and stop. Otherwise wait for all of them, deploys included, and
+  \`gh api repos/{owner}/{repo}/commits/<sha>/check-runs --paginate --jq '.check_runs[]|[.name,.status,.conclusion]|@tsv'\`
+  and \`gh api repos/{owner}/{repo}/commits/<sha>/status --jq '.statuses[]|[.context,.state]|@tsv'\`.
+  Both empty: say "no CI on push" and stop. Otherwise wait for all of them, deploys included, and
   report the result; if one fails, show the error.
 - Dependabot alerts: look only if the push changed dependencies.
 
