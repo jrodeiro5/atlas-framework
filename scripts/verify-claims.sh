@@ -10,7 +10,7 @@
 #
 # ponytail: path claims only — claim type 1. Binary, exact, no LLM.
 # Type 2 (behavior) lives in verify-claims-behavior.py, judged by the local
-# Strands model instead of by grep. Type 3 (counts) is still not built.
+# Meteor model instead of by grep. Type 3 (counts) is still not built.
 #
 # Reports, never blocks. Exit 0 even with findings, so a cascade
 # stage that calls this cannot kill the run.

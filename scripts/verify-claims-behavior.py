@@ -3,12 +3,11 @@
 
 verify-claims.sh covers type 1 (paths, exact, no LLM). This covers sentences in
 openwiki/ and almanac/ that name a backticked non-path token: code finds the
-claim and its evidence, the local judge (Strands, via the classifier-judge
+claim and its evidence, the local judge (Meteor, via the classifier-judge
 skill's judge.py) only answers "do these lines establish this claim".
 
-claims() and evidence() are copied verbatim from the extractor the judge's
-0.64 cut was calibrated on (an external calibration run,
-2026-09-21). Changing either invalidates that cut — recalibrate first.
+The classifier-judge skill owns the document-claim cut. Recalibrate before
+changing claims() or evidence().
 
 A flag means "this evidence does not establish the claim", not "the claim is
 false": on the 200-claim holdout 155 were unsupported. Read it as a worklist.
@@ -77,14 +76,12 @@ if __name__ == "__main__":
     if not sys.argv[1:]:
         sys.exit("usage: verify-claims-behavior.py <repo> [N]")
     repo = Path(sys.argv[1]).resolve()
-    # ponytail: first N claims in file order (as calibrated), not a census —
-    # ~0.5 s per claim on Strands. Pass a bigger N, or sample, for full coverage.
+    # First N claims in file order, not a census.
     todo = claims(repo)[:int(sys.argv[2]) if len(sys.argv) > 2 else 30]
     stdin = "".join(json.dumps({"doc": doc, "claim": s, "evidence": evidence(repo, s, toks)}) + "\n"
                     for doc, s, toks in todo)
-    # --judge strands: the only judge with a measured cut for this extractor, and
-    # generated prose about a repo stays on the Mac whether or not it is public.
-    r = subprocess.run([sys.executable, str(JUDGE), "--repo", str(repo), "--judge", "strands"],
+    # Generated prose and evidence stay local even for public repos.
+    r = subprocess.run([sys.executable, str(JUDGE), "--repo", str(repo), "--sensitive"],
                        input=stdin, capture_output=True, text=True)
     if r.returncode:
         print(f"judge failed: {r.stderr.strip()[-300:]}", file=sys.stderr)
