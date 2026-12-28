@@ -8,7 +8,7 @@ Repo notes for agents and contributors.
 bin/atlas        CLI dispatcher (new command = script in scripts/ + one case branch)
 scripts/         repo-atlas.sh, adr-fold.sh, atlas-cascade.sh, atlas-check.sh,
                  atlas-publish-gate.sh, github-atlas.py, atlas-spec.py, atlas-site.py
-hooks/           shared pre-commit, pre-push and post-commit hooks
+hooks/           shared git hooks (commit, push, checkout, merge, rewrite)
 launchd/         weekly LaunchAgent plist templates
 test/            bash test suite using stubbed tools and a fake $HOME
 ~/wiki/atlas/    generated output bundle (not in this repo)
@@ -33,4 +33,4 @@ Never hardcode keys or tokens; export them from `pass` or the environment.
 
 `/bin/bash` on macOS is Bash 3.2 (no `mapfile`, no associative arrays, guard empty arrays under `set -u`). Only `scripts/repo-atlas.sh` uses Bash 4+.
 
-`scripts/openwiki-pinned.sh` pins Node 22 for OpenWiki's native `better-sqlite3` ABI, so leave that pin alone. Non-login `launchd` jobs do not inherit Homebrew's `PATH`; set `PATH` in the plist. Keep `stream: true` on LLM proxy calls so client disconnects are visible.
+Non-login `launchd` jobs do not inherit Homebrew's `PATH`; set `PATH` in the plist.

@@ -74,5 +74,25 @@ check "PR-only repo: override passes" "$main" "$(push_to "$site" refs/heads/main
 check "unlisted repo: push to main passes" "$main" "$(push_to https://github.com/acme/demo.git refs/heads/main 0)"
 check "no list file: push to main passes" "$main" "$(push_to "$site" refs/heads/main 0 "$sandbox/none")"
 
+# Entire checkpoints only reach repos known to be private; deleting them always passes
+mkdir "$sandbox/bin"
+printf '#!/bin/sh\ncase "$*" in *acme/priv*) echo true ;; *acme/pub*) echo false ;; *) exit 1 ;; esac\n' >"$sandbox/bin/gh"
+chmod +x "$sandbox/bin/gh"
+push_line() { # <repo> <ref line>
+  local rc=0
+  ( cd "$repo" && PATH="$sandbox/bin:$PATH" ATLAS_GITHUB_DB="$sandbox/none" ATLAS_PR_ONLY_REPOS="$sandbox/none" HOOK_OUT="$sandbox/out6" \
+    "$root/hooks/pre-push" origin "https://github.com/acme/$1.git" <<<"$2" 2>/dev/null ) || rc=$?
+  echo "$rc"
+}
+z=0000000000000000000000000000000000000000
+ck=refs/entire/checkpoints/aa/x
+check "public repo: Entire checkpoint blocked" "1" "$(push_line pub "$ck 7777 $ck $z")"
+check "public repo: entire/ branch blocked" "1" "$(push_line pub "refs/heads/entire/x 7777 refs/heads/entire/x $z")"
+check "public repo: checkpoint under another name blocked" "1" "$(push_line pub "$ck 7777 refs/heads/x $z")"
+check "unknown visibility: Entire checkpoint blocked" "1" "$(push_line other "$ck 7777 $ck $z")"
+check "public repo: deleting a checkpoint passes" "0" "$(push_line pub "(delete) $z $ck 7777")"
+check "public repo: normal branch passes" "0" "$(push_line pub "refs/heads/x 7777 refs/heads/x $z")"
+check "private repo: Entire checkpoint passes" "0" "$(push_line priv "$ck 7777 $ck $z")"
+
 (( fails == 0 )) || { echo "FAILED: $fails"; exit 1; }
 echo "ALL OK"

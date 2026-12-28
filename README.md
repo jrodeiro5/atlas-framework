@@ -33,7 +33,7 @@ Running `atlas scan` and `atlas publish-gate` on a local workspace:
 |---|---|
 | **Wiki files** | One markdown doc per repo and service in `~/wiki/atlas/`, searched with `qmd`. |
 | **ADRs & lessons** | Links your `docs/adr/` and `docs/lessons/` files from each repo page. |
-| **Git hooks** | Runs `prek` on commit, chains local `pre-push` hooks, ignores linked worktrees. Can refuse direct pushes to `main` in repos you list. |
+| **Git hooks** | Runs `prek` on commit, chains local `pre-push`, `post-checkout` and `post-merge` hooks, ignores linked worktrees. Can refuse direct pushes to `main` in repos you list. Blocks Entire checkpoints from reaching public GitHub repos. |
 | **Publish gate** | Catches missing root files, `$HOME` paths or `.entire/` before a public push. |
 | **GitHub DB** | Stores `gh api` and `gh secure` snapshots in local SQLite for offline checks. |
 
@@ -138,6 +138,7 @@ atlas publish-gate . --deep                # run the stack linters now, not ever
 | `$HOME` in root docs | fail | warn (third-party) |
 | `gh secure` & alerts | warn | skip |
 | `ripwire --quality-delta` | warn | warn |
+| `DESIGN.md` lint errors, if `design.md` is installed (warnings only warn) | fail | fail |
 | Stack linters you have installed (`ruff`, `bandit`, `tsc`, `go vet`, `trivy`, `actionlint`, `shellcheck`…) | warn | warn |
 
 <details>
@@ -151,18 +152,16 @@ Only the first four rows are required.
 | `git`, `jq` | Repo scans and hooks |
 | [qmd](https://github.com/tobi/qmd) | Search over `~/wiki/atlas/` |
 | [gh](https://cli.github.com) | Visibility lookup and `atlas github` |
-| [gitleaks](https://github.com/gitleaks/gitleaks), [prek](https://github.com/j178/prek) | Pre-commit secret scanning |
+| [betterleaks](https://github.com/betterleaks/betterleaks), [prek](https://github.com/j178/prek) | Pre-commit secret scanning |
 | [gh-secure](https://github.com/GitHubSecurityLab/gh-secure) | Posture checks in `atlas github scan --with-secure` |
 | [Entire](https://github.com/entireio/cli) | Local checkpoints in private repos |
 | [sem](https://github.com/Ataraxy-Labs/sem), `ripwire`, `agent-strace` | Read-only output in `atlas pr-evidence` |
-| [OpenWiki](https://github.com/langchain-ai/openwiki) + LiteLLM | Opt-in (`ATLAS_OPENWIKI=1`) wiki pages |
-
-The pinned OpenWiki version is in [.tool-pins/](.tool-pins).
+| [design.md](https://github.com/google-labs-code/design.md) | `DESIGN.md` lint in `atlas publish-gate` |
 
 </details>
 
 <details>
-<summary><b>Scheduled scans and optional OpenWiki</b></summary>
+<summary><b>Scheduled scans</b></summary>
 
 ```bash
 # Install weekly launchd scans
@@ -172,14 +171,8 @@ for p in launchd/*.plist; do
 done
 ```
 
-OpenWiki is off by default (`export ATLAS_OPENWIKI=1` to turn it on).
-
 | Variable | Default | Purpose |
 |---|---|---|
-| `ATLAS_LLM_URL` | `http://localhost:4000` | OpenAI-compatible proxy |
-| `ATLAS_LITELLM_KEY` | — | Proxy key from `pass` |
-| `ATLAS_MODEL_PUBLIC` | `atlas-public` | Model for public repos |
-| `ATLAS_MODEL_PRIVATE` | `atlas-private` | Local model for private repos |
 | `ATLAS_HOST` | `hostname -s` | Host name in service docs |
 
 </details>

@@ -1,6 +1,6 @@
 #!/bin/bash
 # run-tests.sh — end-to-end check of onboard + hooks + cascade with stubbed tools.
-# Sandbox: fake HOME + stub gitnexus/openwiki/codealmanac/qmd/prek logging every call.
+# Sandbox: fake HOME + stub codealmanac/qmd/prek logging every call.
 # No LLM, no network, no touching the real ~/wiki.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,32 +23,19 @@ export ATLAS_RUNS_DIR="$sandbox/runs"
 # without this the onboard scan collides with whatever real scan holds the
 # global /tmp lock and the suite fails for a reason unrelated to the code
 export ATLAS_SCAN_LOCK="$sandbox/scan.lock.d"
-# own lock, or the suite blocks on the real machine-wide one held by a live openwiki
+# own lock, or the suite blocks on the real machine-wide one held by a live run
 export ATLAS_WIKI_LOCK="$sandbox/wiki-gen.lock"
 name="testrepo-$$"
 repo="$HOME/dev/$name"
 calls="$sandbox/calls.log"
 mkdir -p "$repo" "$HOME/wiki" "$HOME/.claude" "$HOME/.config/opencode" "$HOME/.pi/agent" "$sandbox/stubs"
 : >"$calls"
-for tool in gitnexus openwiki codealmanac qmd prek osascript curl pass gh; do
+for tool in codealmanac qmd prek betterleaks osascript curl pass gh; do
   printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$tool" "$calls" >"$sandbox/stubs/$tool"
   chmod +x "$sandbox/stubs/$tool"
 done
 printf '#!/bin/bash\nprintf "true\\n"\n' >"$sandbox/stubs/gh"
 chmod +x "$sandbox/stubs/gh"
-# openwiki gets more than a call log: the cascade verifies the stage by reading
-# openwiki/.last-update.json, so the stub has to leave the same receipt a real
-# run does. Without it every cascade in this suite logs "openwiki: exited 0 but
-# wrote nothing" -- which is the point of the check, and wrong here.
-cat >"$sandbox/stubs/openwiki" <<STUB
-#!/bin/bash
-echo "openwiki \$*" >>"$calls"
-[[ "\${1:-}" == code ]] || exit 0
-mkdir -p openwiki
-printf '{"updatedAt":"2026-01-01T00:00:00.000Z","command":"update","gitHead":"%s","model":"stub","status":"complete"}\n' \
-  "\$(git rev-parse HEAD)" >openwiki/.last-update.json
-STUB
-chmod +x "$sandbox/stubs/openwiki"
 # entire is stubbed because it must never run for real here: onboard calls it and
 # a real binary would rewrite $root/hooks, the shared hooksPath. The stub writes
 # settings that reflect exactly the flags it was handed, so an onboard that drops
@@ -70,14 +57,11 @@ mkdir -p .entire
 STUB
 chmod +x "$sandbox/stubs/entire"
 export PATH="$sandbox/stubs:$PATH"
-export ATLAS_LITELLM_KEY=test
 export GIT_CONFIG_NOSYSTEM=1
 # The suite commits for real, and post-commit hands the commit to the roborev
 # launchd daemon — which runs outside this sandbox with the real HOME/PATH and
 # spawns agents that read production secrets. Stubs cannot reach it; only this can.
 export ATLAS_SKIP_ROBOREV=1
-# the suite exercises the opt-in OpenWiki stage; 3d covers the default
-export ATLAS_OPENWIKI=1
 
 cd "$repo"
 git init -q
@@ -89,8 +73,6 @@ git add . && git commit -qm init --no-verify
 # --- 1. onboard ---
 "$root/bin/atlas" onboard "$repo" >"$sandbox/onboard.log" 2>&1 || { cat "$sandbox/onboard.log"; fail "onboard exited non-zero"; }
 [[ "$(git config core.hooksPath)" == "$root/hooks" ]] || fail "hooksPath not set"
-grep -q "gitnexus analyze" "$calls" && fail "onboard ran retired gitnexus analyze" || true
-grep -q "openwiki code --init" "$calls" || fail "onboard did not run openwiki --init"
 grep -q "codealmanac init" "$calls" && fail "onboard ran retired codealmanac init" || true
 entity="$HOME/wiki/atlas/repos/$name.md"
 [[ -f $entity ]] || fail "no entity doc"
@@ -130,7 +112,6 @@ grep -q '"status": "succeeded"' "$ob_manifest" || fail "onboard manifest not suc
 echo "ok: onboard manifest"
 
 # --- 3. post-commit cascade fires in background ---
-upd_before="$(grep -c "openwiki code --update" "$calls" || true)"
 echo x >>README.md
 git add . && git commit -qm "trigger cascade"
 cascade_log="$HOME/wiki/atlas/cascade.log"
@@ -139,26 +120,10 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 grep -q " $name done" "$cascade_log" || fail "cascade never finished (see $cascade_log)"
-# post-commit defers openwiki and marks the repo; the nightly drain runs it.
-[[ "$(grep -c "openwiki code --update" "$calls" || true)" == "$upd_before" ]] || fail "post-commit ran openwiki in the day"
-marker="$HOME/.local/state/atlas/openwiki-pending/$name"
-[[ -f $marker ]] || fail "post-commit did not mark the repo pending"
-ATLAS_LITELLM_KEY=test ATLAS_OPENWIKI_WINDOW_END=0 "$root/scripts/atlas-openwiki-nightly.sh" >/dev/null 2>&1
-[[ -f $marker ]] || fail "nightly drain ran outside its window"
-ATLAS_LITELLM_KEY=test ATLAS_OPENWIKI_WINDOW_END=24 "$root/scripts/atlas-openwiki-nightly.sh" >/dev/null 2>&1
-(( $(grep -c "openwiki code --update" "$calls") > upd_before )) || fail "nightly drain did not run openwiki --update"
-[[ ! -f $marker ]] || fail "nightly drain left the marker behind"
 [[ -f $entity ]] || fail "cascade lost entity doc"
 echo "ok: cascade"
 
-# default: no OpenWiki, neither run nor marked pending
-ow_before="$(grep -c "openwiki code" "$calls" || true)"
-env -u ATLAS_OPENWIKI "$root/scripts/atlas-cascade.sh" "$repo" >"$sandbox/off.log" 2>&1
-grep -q "openwiki: off" "$sandbox/off.log" || fail "cascade ran the openwiki stage without opt-in"
-[[ "$(grep -c "openwiki code" "$calls" || true)" == "$ow_before" ]] || fail "openwiki called without opt-in"
-echo "ok: openwiki opt-in"
-
-# --- 3b. cascade run leaves a terminal openwiki/cascade manifest ---
+# --- 3b. cascade run leaves a terminal cascade manifest ---
 manifest=""
 for _ in $(seq 1 50); do
   manifest="$(ls "$ATLAS_RUNS_DIR"/*-cascade-*.json 2>/dev/null | head -1 || true)"
@@ -168,14 +133,14 @@ done
 [[ -n $manifest ]] || fail "no cascade manifest under ATLAS_RUNS_DIR"
 grep -q '"status": "succeeded"' "$manifest" || fail "cascade manifest not succeeded"
 grep -q '"exit_code": 0' "$manifest" || fail "cascade manifest exit_code != 0"
-grep -q '"kind": "openwiki"' "$manifest" || fail "cascade manifest kind != openwiki"
+grep -q '"kind": "cascade"' "$manifest" || fail "cascade manifest kind != cascade"
 grep -q '"operation": "cascade"' "$manifest" || fail "cascade manifest operation != cascade"
 grep -q '"trigger": "post-commit"' "$manifest" || fail "cascade manifest trigger != post-commit"
 echo "ok: cascade manifest"
 
 # --- 3c. stale lock (dead holder) is taken over; the old run is closed abandoned ---
 runs="$ATLAS_RUNS_DIR"
-# Forge the dead holder's ledger entry: a running openwiki/cascade run whose pid
+# Forge the dead holder's ledger entry: a running cascade run whose pid
 # (the dead cascade) can never be alive. reconcile at the next cascade's start
 # closes it abandoned.
 old_rid="20260101T000000Z-cascade-dead-9999999"
@@ -184,7 +149,7 @@ import json, sys
 path, repo = sys.argv[1], sys.argv[2]
 m = {
   "schema_version": 1, "run_id": "20260101T000000Z-cascade-dead-9999999",
-  "kind": "openwiki", "operation": "cascade", "repo": repo, "trigger": "post-commit",
+  "kind": "cascade", "operation": "cascade", "repo": repo, "trigger": "post-commit",
   "status": "running", "pid": 9999999, "started_at": "2026-01-01T00:00:00Z",
   "updated_at": "2026-01-01T00:00:00Z", "finished_at": None, "exit_code": None, "error": None,
 }
@@ -290,25 +255,18 @@ grep -q "Old Decision" <<<"$out" && fail "fold leaked superseded ADR"
 [[ -z "$("$root/scripts/adr-fold.sh" "$sandbox")" ]] || fail "fold not silent without docs/adr or docs/lessons"
 echo "ok: adr-fold"
 
-# the tag preload is the one piece of the cascade written in JS. Any node with
-# global fetch runs it -- unlike openwiki it loads no native module, so this
-# deliberately does not use the ABI-pinned interpreter ($HOME is a sandbox here).
-# Talks to a throwaway server, so it needs neither the proxy nor a token.
-node "$root/test/tag-inject-check.cjs" || fail "tag-inject check"
 
 # The standalone tests. Each stands up its own fake $HOME, so they cannot share
 # this file's fixture — but CLAUDE.md calls this script "the full suite", and
 # until 2026-09-06 nine of these ran only if someone remembered them by name.
 # One had been failing for a month by then (a prune fixture pinned to a date
 # that aged past the 30-day window) with nobody looking.
-for t in marker-check atlas-pointer atlas-run-state cascade-agents-symlink cascade-worktree \
-         auto-commit \
-         claims-check openwiki-llm-env repo-scan-lock run-state-pid \
-         openwiki-authority \
+for t in marker-check atlas-pointer atlas-run-state cascade-worktree \
+         auto-commit repo-scan-lock run-state-pid \
          entity-graph-check stale-after mcp-entity lifted-links \
-         wiki-lock-cap generated-only \
+         generated-only \
          session-context new-folder-claude-md byte-stable-docs \
-         pre-push-chain baseline-check publish-gate github-atlas pr-evidence retired-check atlas-adr; do
+         pre-push-chain post-hooks-chain baseline-check publish-gate github-atlas pr-evidence retired-check atlas-adr; do
   bash "$root/test/$t-test.sh" >/dev/null 2>&1 || fail "$t-test.sh (re-run it directly for the output)"
   echo "ok: $t"
 done

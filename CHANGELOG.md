@@ -1,7 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-28
 
+**Breaking:** OpenWiki and its claims checks are removed, along with the
+`ATLAS_OPENWIKI`, `ATLAS_LLM_URL`, `ATLAS_LITELLM_KEY`, `ATLAS_MODEL_*` and
+`ATLAS_FALLBACK_*` variables. Atlas makes no LLM calls now. Existing
+`openwiki/` folders are left alone, but Atlas no longer updates or lists them.
+If you scheduled `atlas-openwiki-nightly.sh`, remove that job.
+
+- **Secret scan:** `atlas onboard` seeds a `betterleaks` hook instead of
+  `gitleaks`. Existing `gitleaks` configs still pass `atlas check`.
+- **Entire checkpoints:** `hooks/pre-push` refuses to push them to a GitHub
+  repo that is not known to be private. Deleting them always passes.
+- **Hooks:** repo-local `post-checkout` and `post-merge` hooks run again in
+  onboarded repos. The shared hooks path used to hide them.
+- **`atlas publish-gate`:** lints `DESIGN.md` on every run and prints the
+  findings. Errors now fail the gate; warnings do not.
+- **`atlas check`:** expects the qmd collection `repo-adr` (ADRs and lessons)
+  instead of `repo-almanac`, retired in 0.3.0.
 - **Fixed:** `atlas publish-gate` asks GitHub for the repo's visibility first and
   uses the local snapshot only when `gh` fails. A repo made public after the
   last `atlas github scan` was checked with the private rules.

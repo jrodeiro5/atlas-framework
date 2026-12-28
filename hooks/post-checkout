@@ -1,0 +1,6 @@
+#!/bin/sh
+# atlas: chain the repo-local hook that core.hooksPath hides
+_atlas_git_common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+if [ -n "$_atlas_git_common" ] && [ -x "$_atlas_git_common/hooks/post-checkout" ]; then
+  exec "$_atlas_git_common/hooks/post-checkout" "$@"
+fi

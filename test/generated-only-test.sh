@@ -3,7 +3,7 @@
 # mixed file. Three verdicts, and the two that matter are "no" and "cannot tell".
 #
 # It exists because the cascade writes the atlas block into CLAUDE.md and then
-# refuses to commit it (auto-commit only stages openwiki/), so the block lives in
+# used to refuse to commit it, so the block lived in
 # no commit anywhere. On 2026-09-19 a corrected warning reached nine repos and was
 # committed in none.
 set -uo pipefail

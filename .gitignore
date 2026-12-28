@@ -9,16 +9,11 @@ __pycache__/
 .mcp.json
 .claude/settings.local.json
 
-# Env files: never versioned. gitleaks catches a literal key at commit time,
+# Env files: never versioned. The secret scan catches a literal key at commit time,
 # but only the patterns it knows; ignoring the whole file is prevention, not
 # detection.
 .env
 .env.*
-
-# openwiki working state (the tool regenerates it)
-openwiki/.run.json
-openwiki/.page-manifest.json
-openwiki/.claims/
 
 # local harness config, not part of the repo
 opencode.json

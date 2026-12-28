@@ -7,7 +7,8 @@ repos:
         language: system
         files: ^\.(claude|agents)/skills/
         pass_filenames: false
-      - id: gitleaks
-        name: gitleaks (scan staged changes for secrets)
-        entry: gitleaks protect --staged --verbose
+      - id: betterleaks
+        name: betterleaks (scan staged changes for secrets)
+        entry: bash -c 'git diff --cached -U0 --no-color --no-ext-diff | betterleaks stdin --git-diff --redact --no-banner --exit-code 1'
         language: system
+        pass_filenames: false

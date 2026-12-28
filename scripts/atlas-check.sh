@@ -108,26 +108,6 @@ else
   fail "entire not enabled in this repo (.entire/settings.json missing)"
 fi
 
-# openwiki's better-sqlite3 is node-gyp-built for NODE_MODULE_VERSION 127 (Node 22)
-# while qmd's is built for 147 (Node 26), so no PATH ordering satisfies both --
-# each bin pins its own interpreter instead. Upstream ships
-# openwiki as a `#!/usr/bin/env node` symlink, so a plain `npm i -g openwiki`
-# silently un-pins it and the cascade's openwiki stage dies on dlopen -- which is
-# exactly how 26 cascade runs failed unnoticed over two days. No CLI subcommand
-# short of `code --update` loads better-sqlite3, so probe the module directly
-# with whatever interpreter the bin resolves to.
-ow_bin="$(command -v openwiki || true)"
-ow_node="$(sed -n 's|^exec "\{0,1\}\([^" ]*node\)".\{0,1\}.*|\1|p' "$ow_bin" 2>/dev/null | head -1)"
-ow_node="${ow_node//\$HOME/$HOME}"
-ow_mod="$HOME/.local/lib/node_modules/openwiki/node_modules/better-sqlite3"
-if [[ ${ATLAS_OPENWIKI:-} != 1 ]]; then
-  note "openwiki off (ATLAS_OPENWIKI unset), pin not checked"
-elif [[ -x $ow_node ]] && "$ow_node" -e "require('$ow_mod')" 2>/dev/null; then
-  pass "openwiki pinned to $("$ow_node" -v), which loads its native modules"
-else
-  fail "openwiki not ABI-pinned — cascade's openwiki stage will die on dlopen: ln -sfn $root/scripts/openwiki-pinned.sh ~/.local/bin/openwiki"
-fi
-
 echo "== coverage"
 # every entity doc must point at a repo that still exists
 orphans=()
@@ -151,26 +131,6 @@ missing=0
     [[ -f "$WIKI/repos/$(basename "$r").md" ]] || { fail "no entity doc: $r"; missing=1; }
   done < <(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null)
   ((missing)) || pass "every ~/dev repo has an entity doc"
-
-# ...and every onboarded repo must have generated narrative (openwiki/) or
-# mined knowledge (almanac/) — with neither, the repo is invisible to qmd.
-# Caught 2026-08-16: 8 onboarded repos (all dormant since before the cascade)
-# had a last commit predating the cascade, so openwiki/ was never generated
-# and the coverage checks above still passed. The cascade only fires on
-# post-commit, so onboarding without a backfill run leaves a silent gap.
-no_docs=()
-while IFS= read -r g; do
-  r="${g%/.git}"
-  [[ -f "$r/.atlas-ignore" ]] && continue
-  [[ "$(git -C "$r" config core.hooksPath 2>/dev/null)" == "$root/hooks" ]] || continue
-  [[ -d "$r/openwiki" || -d "$r/almanac" ]] || no_docs+=("$(basename "$r")")
-done < <(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null)
-if [[ ${ATLAS_OPENWIKI:-} != 1 ]] && ! command -v codealmanac >/dev/null; then
-  note "no narrative generator enabled, per-repo coverage not checked"
-else
-((${#no_docs[@]})) && fail "onboarded but invisible to qmd (run: $root/scripts/atlas-cascade.sh <repo>): ${no_docs[*]}" \
-  || pass "every onboarded repo has openwiki/ or almanac/"
-fi
 
 # ...and every onboarded repo's CLAUDE.md must carry the atlas back-reference.
 # Without it the wiki is invisible from inside the repo: an agent reading the
@@ -278,15 +238,13 @@ ungated=()
 while IFS= read -r g; do
   r="${g%/.git}"
   [[ "$(git -C "$r" config core.hooksPath 2>/dev/null)" == "$root/hooks" ]] || continue
-  if [[ -f "$r/.pre-commit-config.yaml" ]] && grep -q gitleaks "$r/.pre-commit-config.yaml"; then
+  if [[ -f "$r/.pre-commit-config.yaml" ]] && grep -qE 'betterleaks|gitleaks' "$r/.pre-commit-config.yaml"; then
     continue
   fi
   ungated+=("$(basename "$r")")
 done < <(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null)
-((${#ungated[@]})) && fail "onboarded but no gitleaks gate (run: atlas onboard <repo>): ${ungated[*]}" \
+((${#ungated[@]})) && fail "onboarded but no betterleaks or gitleaks gate (run: atlas onboard <repo>): ${ungated[*]}" \
   || pass "every onboarded repo has a staged-secret gate"
-
-"$root/scripts/atlas-claims-check.sh" || fails=$((fails + 1))
 
 echo "== qmd"
 # the bundle and the per-repo mined knowledge must both be indexed, and the
@@ -298,14 +256,11 @@ if command -v qmd >/dev/null; then
   # the machine map is indexed
   # 'agent-claude-skills' was renamed: skills are canonical in ~/.agents/skills
   # ('agent-skills-hub'); ~/.claude/skills is a symlink farm into it.
-  for c in atlas repo-almanac $([[ ${ATLAS_OPENWIKI:-} == 1 ]] && echo repo-openwiki) agent-skills-hub; do
+  for c in atlas repo-adr agent-skills-hub; do
     n="$(qmd ls "$c" 2>/dev/null | wc -l | tr -d ' ')"
     ((n > 0)) && pass "qmd collection '$c': $n files" \
       || fail "qmd collection '$c' empty or missing (see ~/.config/qmd/index.yml)"
   done
-  dupes="$(qmd ls repo-almanac 2>/dev/null | grep -c '/manual/')"
-  ((dupes == 0)) && pass "no almanac/manual/ duplicates indexed" \
-    || fail "$dupes almanac/manual/ files indexed — restore the !(manual) pattern"
   # a doc without a vector is invisible to the semantic arm of `qmd query`, and
   # nothing in atlas runs `qmd embed`: 532 of 2714 docs on 2026-10-11
   pending="$(qmd status 2>/dev/null | sed -n 's/^ *Pending: *\([0-9][0-9]*\).*/\1/p')"
@@ -313,64 +268,6 @@ if command -v qmd >/dev/null; then
     || fail "$pending indexed docs have no embedding; qmd query answers them from BM25 alone (run: qmd embed)"
 else
   fail "qmd not installed"
-fi
-
-if [[ ${ATLAS_OPENWIKI:-} == 1 ]]; then
-echo "== wiki truncation"
-# The preload caps openwiki's generation (litellm-tag-inject.cjs). A capped call
-# is a wiki page cut in half, and it is silent: openwiki streams, so nothing in
-# the cascade sees finish_reason. The cap comment promised this counter once the
-# count went nonzero -- it did on 2026-08-19 (4 pages across three repos), so
-# here it is. Reads the cap from the preload so the two cannot drift.
-# ponytail: queries SpendLogs directly, no psql on this box. Skips (note, not
-# FAIL) when the proxy DB is unreachable -- a missing ledger is not drift.
-# The verdict is the artifact on disk: an unclosed
-# code fence is the only truncation signal that holds. A request row at the
-# cap may have been retried with the page regenerated after, so rows are trend.
-unclosed=()
-while IFS= read -r md; do
-  (( $(awk '/^```/{n++} END{print n%2}' "$md") )) && unclosed+=("$md")
-done < <(find "$HOME/dev" -path '*/openwiki/*.md' -type f 2>/dev/null)
-((${#unclosed[@]})) && fail "unclosed code fence = truncated page: ${unclosed[*]}" \
-  || pass "no truncated pages on disk (all openwiki fences closed)"
-cap="$(sed -n 's/^const CAP = \([0-9]*\);.*/\1/p' "$root/scripts/litellm-tag-inject.cjs" | head -1)"
-if [[ -z $cap ]]; then
-  fail "cannot read CAP from scripts/litellm-tag-inject.cjs"
-elif ! command -v uv >/dev/null || ! command -v pass >/dev/null; then
-  note "wiki truncation unchecked (uv or pass missing)"
-else
-  # CAP arrives on argv (a number, not a secret); the DSN never does -- python
-  # pulls it from pass itself, because argv is logged.
-  trunc="$(CAP="$cap" uv run --quiet --with "psycopg[binary]" python - <<'PY' 2>/dev/null
-import os, subprocess, psycopg
-dsn = subprocess.run(["pass","show","litellm/database-url"],
-                     capture_output=True, text=True).stdout.strip()
-if not dsn:
-    raise SystemExit(1)
-with psycopg.connect(dsn, connect_timeout=5) as c, c.cursor() as k:
-    k.execute("""
-      select request_tags::text, count(*)
-      from "LiteLLM_SpendLogs"
-      where request_tags::text like '%%tool:openwiki%%'
-        and completion_tokens >= %s
-        and "startTime" > now() - interval '7 days'
-      group by 1
-    """, (int(os.environ["CAP"]),))
-    for tags, n in k.fetchall():
-        repo = next((t for t in tags.split('"') if t.startswith("repo:")), "repo:?")
-        print(f"{repo[5:]} {n}")
-PY
-)"
-  if [[ $? -ne 0 ]]; then
-    note "wiki truncation unchecked (LiteLLM DB unreachable)"
-  elif [[ -z $trunc ]]; then
-    pass "no openwiki generation hit the ${cap}-token cap in 7d"
-  else
-    while read -r repo n; do
-      [[ -n $repo ]] && note "$repo: $n openwiki page(s) hit the ${cap}-token cap in 7d (trend only — verdict is the fence scan above)"
-    done <<< "$trunc"
-  fi
-fi
 fi
 
 echo
