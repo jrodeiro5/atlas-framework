@@ -152,7 +152,7 @@ Only the first four rows are required.
 | `git`, `jq` | Repo scans and hooks |
 | [qmd](https://github.com/tobi/qmd) | Search over `~/wiki/atlas/` |
 | [gh](https://cli.github.com) | Visibility lookup and `atlas github` |
-| [betterleaks](https://github.com/betterleaks/betterleaks), [prek](https://github.com/j178/prek) | Pre-commit secret scanning |
+| [betterleaks](https://github.com/betterleaks/betterleaks), [prek](https://github.com/j178/prek) | Pre-commit secret scanning (betterleaks 2.0 or later) |
 | [gh-secure](https://github.com/GitHubSecurityLab/gh-secure) | Posture checks in `atlas github scan --with-secure` |
 | [Entire](https://github.com/entireio/cli) | Local checkpoints in private repos |
 | [sem](https://github.com/Ataraxy-Labs/sem), `ripwire`, `agent-strace` | Read-only output in `atlas pr-evidence` |

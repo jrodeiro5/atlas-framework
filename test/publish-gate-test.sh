@@ -108,12 +108,16 @@ check "clean DESIGN.md passes" "yes" "$(grep -q 'ok   design: DESIGN.md passes' 
 out_d="$(design_out '{"summary":{"errors":1,"warnings":1},"findings":[{"severity":"error","path":"typography.x.fontSize","message":"bad size"},{"severity":"warning","path":"colors","message":"no primary"},{"severity":"info","message":"noise"}]}' 1)" && rc=0 || rc=$?
 check "DESIGN.md error blocks" "1" "$rc"
 check "DESIGN.md findings are counted" "yes" "$(grep -q 'FAIL design: DESIGN.md lint: 1 error(s), 1 warning(s)' <<<"$out_d" && echo yes || echo no)"
-check "DESIGN.md error and warning shown, info hidden" "2" "$(grep -cE 'typography.x.fontSize: bad size|colors: no primary|noise' <<<"$out_d" || true)"
+check "DESIGN.md error shown" "1" "$(grep -c 'typography.x.fontSize: bad size' <<<"$out_d" || true)"
+check "DESIGN.md warning shown" "1" "$(grep -c 'colors: no primary' <<<"$out_d" || true)"
+check "DESIGN.md info hidden" "0" "$(grep -c noise <<<"$out_d" || true)"
 out_d="$(design_out '{"summary":{"errors":0,"warnings":1},"findings":[{"severity":"warning","path":"colors","message":"no primary"}]}' 0)" && rc=0 || rc=$?
 check "DESIGN.md warnings do not block" "0" "$rc"
 check "warnings with exit 0 are not a pass" "yes" "$(grep -q 'WARN design: DESIGN.md lint: 0 error(s), 1 warning(s)' <<<"$out_d" && echo yes || echo no)"
 out_d="$(design_out '' 2)"
 check "linter crash is not a pass" "yes" "$(grep -q 'no readable result' <<<"$out_d" && echo yes || echo no)"
+out_d="$(design_out '{}' 2)" && rc=0 || rc=$?
+check "summary without counts warns, does not block" "0 yes" "$rc $(grep -q 'no readable result' <<<"$out_d" && echo yes || echo no)"
 
 # 7. Extended stack checks: TS (tsc --noEmit), Go (go vet), Docker (trivy config), GHA (actionlint)
 r_multi="$sandbox/multi-stack"

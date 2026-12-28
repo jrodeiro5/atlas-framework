@@ -80,7 +80,11 @@ echo "onboard: hooksPath -> $root/hooks"
 # a config, so a repo without one silently gets no gate at all — true of every
 # onboarded repo but the five that already had a config. Seed the minimum;
 # never overwrite a config the repo already has.
-if [[ ! -f "$repo/.pre-commit-config.yaml" ]] && command -v betterleaks >/dev/null; then
+if [[ ! -f "$repo/.pre-commit-config.yaml" ]] && command -v betterleaks >/dev/null \
+  && ! betterleaks stdin --git-diff --no-banner </dev/null >/dev/null 2>&1; then
+  # v1 has no --git-diff: a seeded hook would block every commit
+  echo "onboard: WARNING betterleaks 2.0 or later needed (stdin --git-diff); upgrade it and re-run — no staged-secret gate" >&2
+elif [[ ! -f "$repo/.pre-commit-config.yaml" ]] && command -v betterleaks >/dev/null; then
   cat > "$repo/.pre-commit-config.yaml" <<'YAML'
 repos:
   - repo: local

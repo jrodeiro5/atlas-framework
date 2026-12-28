@@ -11,7 +11,7 @@ If you scheduled `atlas-openwiki-nightly.sh`, remove that job.
 - **Secret scan:** `atlas onboard` seeds a `betterleaks` hook instead of
   `gitleaks`. Existing `gitleaks` configs still pass `atlas check`.
 - **Entire checkpoints:** `hooks/pre-push` refuses to push them to a GitHub
-  repo that is not known to be private. Deleting them always passes.
+  repo unless `gh` confirms it is private right now. Deleting them always passes.
 - **Hooks:** repo-local `post-checkout` and `post-merge` hooks run again in
   onboarded repos. The shared hooks path used to hide them.
 - **`atlas publish-gate`:** lints `DESIGN.md` on every run and prints the

@@ -159,7 +159,7 @@ fi
 if [[ -f "$repo/DESIGN.md" ]]; then
   if command -v design.md >/dev/null 2>&1; then
     dm_out="$(cd "$repo" && design.md lint DESIGN.md 2>/dev/null)" || true
-    if ! dm_sum="$(jq -er '.summary | "\(.errors) error(s), \(.warnings) warning(s)"' <<<"$dm_out" 2>/dev/null)"; then
+    if ! dm_sum="$(jq -er '.summary | select((.errors | type) == "number" and (.warnings | type) == "number") | "\(.errors) error(s), \(.warnings) warning(s)"' <<<"$dm_out" 2>/dev/null)"; then
       warn "design: @google/design.md lint gave no readable result (run: design.md lint DESIGN.md)"
     elif [[ $dm_sum == "0 error(s), 0 warning(s)" ]]; then
       pass "design: DESIGN.md passes @google/design.md lint"

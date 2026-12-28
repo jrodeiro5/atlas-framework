@@ -78,10 +78,10 @@ check "no list file: push to main passes" "$main" "$(push_to "$site" refs/heads/
 mkdir "$sandbox/bin"
 printf '#!/bin/sh\ncase "$*" in *acme/priv*) echo true ;; *acme/pub*) echo false ;; *) exit 1 ;; esac\n' >"$sandbox/bin/gh"
 chmod +x "$sandbox/bin/gh"
-push_line() { # <repo> <ref line>
+push_line() { # <repo> <ref line> [url]
   local rc=0
   ( cd "$repo" && PATH="$sandbox/bin:$PATH" ATLAS_GITHUB_DB="$sandbox/none" ATLAS_PR_ONLY_REPOS="$sandbox/none" HOOK_OUT="$sandbox/out6" \
-    "$root/hooks/pre-push" origin "https://github.com/acme/$1.git" <<<"$2" 2>/dev/null ) || rc=$?
+    "$root/hooks/pre-push" origin "${3:-https://github.com/acme/$1.git}" <<<"$2" 2>/dev/null ) || rc=$?
   echo "$rc"
 }
 z=0000000000000000000000000000000000000000
@@ -90,9 +90,18 @@ check "public repo: Entire checkpoint blocked" "1" "$(push_line pub "$ck 7777 $c
 check "public repo: entire/ branch blocked" "1" "$(push_line pub "refs/heads/entire/x 7777 refs/heads/entire/x $z")"
 check "public repo: checkpoint under another name blocked" "1" "$(push_line pub "$ck 7777 refs/heads/x $z")"
 check "unknown visibility: Entire checkpoint blocked" "1" "$(push_line other "$ck 7777 $ck $z")"
+check "trailing slash: Entire checkpoint blocked" "1" "$(push_line pub "$ck 7777 $ck $z" https://github.com/acme/pub.git/)"
+check "uppercase host: Entire checkpoint blocked" "1" "$(push_line pub "$ck 7777 $ck $z" https://GITHUB.COM/acme/pub.git)"
+check "public repo: refs/entire/ inside a branch name passes" "0" "$(push_line pub "refs/heads/feature/refs/entire/x 7777 refs/heads/feature/refs/entire/x $z")"
 check "public repo: deleting a checkpoint passes" "0" "$(push_line pub "(delete) $z $ck 7777")"
 check "public repo: normal branch passes" "0" "$(push_line pub "refs/heads/x 7777 refs/heads/x $z")"
 check "private repo: Entire checkpoint passes" "0" "$(push_line priv "$ck 7777 $ck $z")"
+
+# gh fails and the snapshot says private: --live must not trust it
+printf '#!/bin/sh\necho \047{"visibility":"private"}\047\n' >"$sandbox/bin/python3"; chmod +x "$sandbox/bin/python3"; : >"$sandbox/db"
+vis() { PATH="$sandbox/bin:$PATH" ATLAS_GITHUB_DB="$sandbox/db" "$root/scripts/atlas-visibility.sh" "$@"; }
+check "snapshot fallback without --live" "private" "$(vis acme/other)"
+check "--live ignores the snapshot" "public" "$(vis --live acme/other)"
 
 (( fails == 0 )) || { echo "FAILED: $fails"; exit 1; }
 echo "ALL OK"
