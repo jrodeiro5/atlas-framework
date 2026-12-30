@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """atlas-site.py — one localhost route over every doc on this machine.
 
-Serves ~2,100 machine-generated markdown files: each repo's almanac/ (mined
-decisions), openwiki/ (generated from current code) and docs/ (ADRs), plus the
+Serves ~2,100 markdown files: each repo's almanac/ (mined decisions) and docs/ (ADRs), plus the
 ~/wiki/atlas bundle of entity docs. Stdlib only.
 
 It never writes to the corpus itself, and every structure it shows -- the
 tree, the sections, the links, the backlinks -- is derived from paths and
 frontmatter that already exist on disk. Since 2026-10-12 it is also the control
 plane: /#/runs shows what runs in the background (launchd services, the run
-ledger, the openwiki queue, logs) and can start the commands `bin/atlas`
+ledger, logs) and can start the commands `bin/atlas`
 already exposes. It starts them; the scripts do the writing. There is no nav file to maintain,
 because a hand-maintained nav is a second thing that goes stale.
 
@@ -65,7 +64,7 @@ from urllib.parse import parse_qs, urlparse
 HOME = os.path.expanduser("~")
 DEV = os.path.join(HOME, "dev")
 WIKI = os.path.join(HOME, "wiki", "atlas")
-KINDS = ("almanac", "openwiki", "docs")
+KINDS = ("almanac", "docs")
 # Directories that are never documentation. If the walk ever gets slow, this
 # list is the first thing to extend -- not the caching policy.
 PRUNE = {"node_modules", ".venv", "venv", ".git", "dist", "target", ".next",
@@ -647,8 +646,8 @@ def act(name, repo=""):
 
 
 def ops():
-    """What runs behind the site: launchd services, runs alive right now, the
-    openwiki queue, and which logs exist."""
+    """What runs behind the site: launchd services, runs alive right now, and
+    which logs exist."""
     try:
         out = subprocess.run(["launchctl", "list"], capture_output=True,
                              text=True, timeout=5).stdout
@@ -676,10 +675,6 @@ def ops():
         running.append({"op": d.get("operation") or "unknown",
                         "repo": os.path.basename(d.get("repo") or ""),
                         "since": d.get("started_at") or ""})
-    try:
-        pending = sorted(os.listdir(os.path.join(STATE, "openwiki-pending")))
-    except OSError:
-        pending = []
     logs = []
     for d in LOGDIRS:
         try:
@@ -691,7 +686,7 @@ def ops():
             pass
     logs.sort(key=lambda x: -x["m"])
     return {"services": sorted(services, key=lambda x: x["label"]),
-            "running": running, "pending": pending, "logs": logs[:40],
+            "running": running, "logs": logs[:40],
             "actions": [{"name": k, "repo": v[0], "mut": v[1]}
                         for k, v in ACTIONS.items()]}
 
@@ -1320,11 +1315,11 @@ function viewHome(){
      question here ("who has no ADRs?"). Cards would hide the same numbers in
      41 separate strings.
 
-     Columns are per-group, not a global constant: a real repo has three
-     layers (almanac/docs/openwiki), but the wiki bundle uses its own kinds
+     Columns are per-group, not a global constant: a real repo has two
+     layers (almanac/docs), but the wiki bundle uses its own kinds
      (repos/services/jobs/...) -- forcing those through the repo-layer columns
      just prints dots and hides the actual counts. */
-  var PRIORITY = ['almanac', 'docs', 'openwiki'];
+  var PRIORITY = ['almanac', 'docs'];
   Object.keys(g).sort(function(a,b){ return g[b].n - g[a].n; }).forEach(function(gn){
     var kindSet = {};
     Object.keys(g[gn].r).forEach(function(rn){
@@ -1383,7 +1378,7 @@ function viewRepo(name){
   main.appendChild(el('h1', null, name));
   main.appendChild(el('p', 'lead', docs.length + ' documents. ' +
     'Layers differ in authority: docs/ is human-written, almanac/ is mined ' +
-    'knowledge, openwiki/ is generated from current code.'));
+    'knowledge.'));
 
   /* "Where do I start" answered from the links the authors already wrote:
      how many other docs in this repo point at each one. Fetched separately
@@ -1680,8 +1675,7 @@ function viewRuns(){
     var d = x[0], o = x[1];
     var bad = d.rows.filter(function(r){ return r.last !== 'succeeded'; }).length;
     main.appendChild(el('p', 'lead', o.running.length + ' running now, ' +
-      o.pending.length + ' repos queued for openwiki tonight, ' + bad + ' of ' +
-      d.rows.length + ' jobs failed their last run.'));
+      bad + ' of ' + d.rows.length + ' jobs failed their last run.'));
 
     main.appendChild(el('h2', 'sec', 'Services'));
     var t = table(['launchd label', 'state', 'last exit']);
@@ -1707,8 +1701,6 @@ function viewRuns(){
       });
       main.appendChild(t);
     }
-    if (o.pending.length) main.appendChild(el('p', 'hint',
-      'Queued for openwiki: ' + o.pending.join(', ')));
 
     main.appendChild(el('h2', 'sec', 'Actions'));
     var bar = el('p');
@@ -1741,7 +1733,7 @@ function viewRuns(){
 
     main.appendChild(el('h2', 'sec', 'Not onboarded'));
     main.appendChild(el('p', 'hint', d.missing.length + ' git repos under ' +
-      '~/dev have no almanac/, openwiki/ or docs/.'));
+      '~/dev have no almanac/ or docs/.'));
     t = el('table', 'adr');
     d.missing.forEach(function(p){
       var r = el('tr'), c = el('td');

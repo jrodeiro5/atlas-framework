@@ -1,7 +1,7 @@
 #!/bin/bash
 # atlas-onboard.sh <repo> — idempotent bootstrap:
 #   CLAUDE.md/AGENTS.md symlink → hooksPath → Entire (private repos) →
-#   openwiki init/update (opt-in) → repo-atlas.sh (ends in qmd update) →
+#   repo-atlas.sh (ends in qmd update) →
 #   verify freshness.
 # Safe to re-run; each step is a no-op when already done.
 set -euo pipefail
@@ -12,7 +12,7 @@ name="$(basename "$repo")"
 git -C "$repo" rev-parse --show-toplevel >/dev/null  # must be a git repo
 
 # --undo: detach the repo from atlas (verified reversal before
-# any rollout wave). Generated artifacts (entity doc, openwiki/, almanac/) stay —
+# any rollout wave). The generated entity doc stays —
 # they're inert without the hook; delete by hand if truly unwanted.
 if [[ "${2:-}" == "--undo" ]]; then
   current="$(git -C "$repo" config core.hooksPath || true)"
@@ -22,13 +22,13 @@ if [[ "${2:-}" == "--undo" ]]; then
   else
     echo "onboard-undo: hooksPath is '${current:-<unset>}', not atlas — nothing to undo"
   fi
-  echo "onboard-undo: kept: ~/wiki/atlas/repos/$name.md, $repo/openwiki/, $repo/almanac/"
+  echo "onboard-undo: kept: ~/wiki/atlas/repos/$name.md"
   exit 0
 fi
 
 # Run manifest. Below the --undo block on purpose: undo is a one-line
 # config unset that reports its own result, while the path that follows is the
-# long multi-step one (gitnexus analyze, openwiki update) that can die partway
+# long multi-step one that can die partway
 # and leave a repo half-onboarded. Best-effort, same shape as repo-atlas.sh.
 _rs="$root/scripts/atlas-run-state.sh"
 _run_id="$("$_rs" begin atlas-onboard --kind onboard --operation bootstrap \
@@ -80,41 +80,28 @@ echo "onboard: hooksPath -> $root/hooks"
 # a config, so a repo without one silently gets no gate at all — true of every
 # onboarded repo but the five that already had a config. Seed the minimum;
 # never overwrite a config the repo already has.
-if [[ ! -f "$repo/.pre-commit-config.yaml" ]] && command -v gitleaks >/dev/null; then
+if [[ ! -f "$repo/.pre-commit-config.yaml" ]] && command -v betterleaks >/dev/null \
+  && ! betterleaks stdin --git-diff --no-banner </dev/null >/dev/null 2>&1; then
+  # v1 has no --git-diff: a seeded hook would block every commit
+  echo "onboard: WARNING betterleaks 2.0 or later needed (stdin --git-diff); upgrade it and re-run — no staged-secret gate" >&2
+elif [[ ! -f "$repo/.pre-commit-config.yaml" ]] && command -v betterleaks >/dev/null; then
   cat > "$repo/.pre-commit-config.yaml" <<'YAML'
 repos:
   - repo: local
     hooks:
-      - id: gitleaks
-        name: gitleaks (scan staged changes for secrets)
-        entry: gitleaks protect --staged --verbose
+      - id: betterleaks
+        name: betterleaks (scan staged changes for secrets)
+        entry: bash -c 'git diff --cached -U0 --no-color --no-ext-diff | betterleaks stdin --git-diff --redact --no-banner --exit-code 1'
         language: system
+        pass_filenames: false
 YAML
-  echo "onboard: seeded .pre-commit-config.yaml (gitleaks staged-secret gate)"
+  echo "onboard: seeded .pre-commit-config.yaml (betterleaks staged-secret gate)"
 elif [[ -f "$repo/.pre-commit-config.yaml" ]]; then
-  grep -q gitleaks "$repo/.pre-commit-config.yaml" \
-    || echo "onboard: WARNING .pre-commit-config.yaml exists without a gitleaks hook — no staged-secret gate" >&2
+  grep -qE 'betterleaks|gitleaks' "$repo/.pre-commit-config.yaml" \
+    || echo "onboard: WARNING .pre-commit-config.yaml exists without a betterleaks or gitleaks hook — no staged-secret gate" >&2
 fi
 
-# 1c. CLI version pin + drift warning (fork/vendor rejected,
-# pin-and-gate chosen instead — prometheus changelog monitors *notify*, this
-# *gates*). First onboard pins whatever's installed; later runs compare and
-# warn instead of silently trusting a tool whose output shape may have changed.
-mkdir -p "$root/.tool-pins"
-if [[ ${ATLAS_OPENWIKI:-} == 1 ]]; then
-  # openwiki has no --version flag; read the pinned install.
-  installed="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$HOME/.local/lib/node_modules/openwiki/package.json" 2>/dev/null || true)"
-  installed="${installed:-unknown}"
-  pinfile="$root/.tool-pins/openwiki"
-  if [[ ! -f "$pinfile" ]]; then
-    echo "$installed" > "$pinfile"
-    echo "onboard: pinned openwiki@$installed"
-  elif [[ "$(cat "$pinfile")" != "$installed" ]]; then
-    echo "onboard: WARNING openwiki version drift: pinned=$(cat "$pinfile") installed=$installed — verify output shape before trusting, then update $pinfile" >&2
-  fi
-fi
-
-# 1d. Entire session capture. `entire enable` writes hooks into the
+# 1c. Entire session capture. `entire enable` writes hooks into the
 # SHARED hooksPath — the same class of write that kills the cascade for all 41
 # repos at once, which is what the hooks/post-commit check in atlas-check.sh
 # exists to catch. Gated three ways:
@@ -195,73 +182,6 @@ else
 fi
 
 # 2. gitnexus retired; codealmanac retired (replaced by docs/adr + docs/lessons)
-
-# 2b. .openwikiignore (OpenWiki 0.2.5+) — every onboarded repo grows the same
-# atlas-added noise dirs (almanac/, .gitnexus/); seed once, never overwrite a
-# repo's own choice.
-#
-# openwiki/ is deliberately NOT in this list, however much it looks like it
-# belongs. openwiki enforces this file as a hard read *and* write filesystem
-# gate, not as a context-selection hint, so excluding the generator's own output
-# directory leaves it unable to read the wiki it is updating or write the result.
-# It refuses the run, explains itself on stdout, and exits 0. This seed shipped
-# openwiki/ on line 10 and froze the wiki in all nine onboarded repos for three
-# to five weeks -- see fix(cascade) 49d6c98, which makes the cascade verify the
-# stage instead of trusting that exit code.
-if [[ ${ATLAS_OPENWIKI:-} == 1 && ! -f "$repo/.openwikiignore" ]]; then
-  cat > "$repo/.openwikiignore" <<'IGNORE'
-node_modules/
-__pycache__/
-.venv/
-venv/
-dist/
-build/
-vendor/
-.ruff_cache/
-.gitnexus/
-almanac/
-.git/
-*.lock
-package-lock.json
-pnpm-lock.yaml
-uv.lock
-.env*
-coverage/
-.next/
-.turbo/
-.cache/
-secrets/
-credentials/
-private/
-*.pem
-*.key
-.ssh/
-id_rsa
-id_ed25519
-IGNORE
-  echo "onboard: seeded .openwikiignore"
-fi
-
-# 3. wiki generation — needs the LLM proxy; failure is a warning, not fatal:
-#    the entity doc (step 5) is the onboard exit criterion, the wiki catches up
-#    on the next commit's cascade.
-if [[ ${ATLAS_OPENWIKI:-} != 1 ]]; then
-  echo "onboard: openwiki off (opt in with ATLAS_OPENWIKI=1)"
-elif command -v openwiki >/dev/null; then
-  mode=--init; [[ -d "$repo/openwiki" ]] && mode=--update
-  if (source "$root/scripts/openwiki-llm-env.sh" "$repo" \
-      && cd "$repo" \
-      && "$root/scripts/with-wiki-lock.sh" openwiki code "$mode"); then
-    echo "onboard: openwiki $mode ok"
-  else
-    echo "onboard: WARNING openwiki $mode failed (LLM down?), cascade will retry" >&2
-  fi
-  rm -f "$repo/.github/workflows/openwiki-update.yml"  # ponytail: openwiki init scaffolds a cloud workflow (openrouter/glm-5.2) that bypasses openwiki-llm-env.sh policy; atlas-cascade covers this locally. Outside the if: it is scaffolded even when the run fails
-else
-  echo "onboard: WARNING openwiki not installed" >&2
-fi
-
-# 4. decision mining (codealmanac retired; use docs/adr/ + docs/lessons/)
 
 # 5. entity doc + qmd
 "$root/scripts/repo-atlas.sh"

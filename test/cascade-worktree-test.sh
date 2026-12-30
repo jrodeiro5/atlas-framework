@@ -2,7 +2,6 @@
 # cascade-worktree-test.sh — linked worktrees stay read-only during cascade
 # and atlas-pointer resolves canonical repo identity from git-common-dir.
 set -euo pipefail
-export ATLAS_OPENWIKI=1
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sandbox="$(mktemp -d)"
@@ -11,20 +10,12 @@ trap 'rc=$?; rm -rf "$sandbox" || true; exit $rc' EXIT
 
 mkdir -p "$sandbox/bin" "$sandbox/home/wiki/atlas"
 
-cat >"$sandbox/bin/openwiki" <<'STUB'
-#!/bin/bash
-echo "openwiki $*" >>"$SANDBOX/calls.log"
-[[ "${1:-}" == code ]] || exit 0
-mkdir -p openwiki
-printf '{"command":"update","gitHead":"%s","model":"stub","status":"complete"}\n' "$(git rev-parse HEAD)" >openwiki/.last-update.json
-STUB
-for stub in qmd gitleaks osascript curl; do
+for stub in qmd osascript curl; do
   printf '#!/bin/bash\nexit 0\n' >"$sandbox/bin/$stub"
 done
 printf '#!/bin/bash\nprintf true\n' >"$sandbox/bin/gh"
 printf '#!/bin/bash\nprintf fake-key\n' >"$sandbox/bin/pass"
 chmod +x "$sandbox/bin"/*
-: >"$sandbox/calls.log"
 
 fails=0
 check() {
@@ -53,7 +44,7 @@ git -C "$repo" worktree add -q -b feat/wt-test "$wt"
 wt_head_before="$(git -C "$wt" rev-parse HEAD)"
 wt_claude_before="$(cat "$wt/CLAUDE.md")"
 
-# 1. Cascade on linked worktree: read-only checkout, no openwiki/pointer/commit
+# 1. Cascade on linked worktree: read-only checkout, no pointer/commit
 ( cd "$wt" \
   && PATH="$sandbox/bin:$PATH" HOME="$sandbox/home" \
      ATLAS_RUNS_DIR="$sandbox/runs" ATLAS_SCAN_LOCK="$sandbox/scan.lock.d" \
@@ -69,8 +60,6 @@ check "linked worktree: CLAUDE.md untouched" \
   "$wt_claude_before" "$(cat "$wt/CLAUDE.md")"
 check "linked worktree: AGENTS.md remains symlink" \
   "CLAUDE.md" "$(readlink "$wt/AGENTS.md")"
-check "linked worktree: openwiki skipped" \
-  "0" "$(grep -c '^openwiki ' "$sandbox/calls.log" || true)"
 check "linked worktree: log uses canonical repo name" \
   "yes" "$(grep -q " $repo_name linked worktree: skipping checkout writes" "$sandbox/wt-cascade.log" && echo yes || echo no)"
 
@@ -92,8 +81,6 @@ git -C "$wt" checkout -- CLAUDE.md
 
 check "main checkout: pointer block written and committed" \
   "yes" "$(grep -q "atlas/repos/$repo_name.md" "$repo/CLAUDE.md" && echo yes || echo no)"
-check "main checkout: openwiki ran" \
-  "yes" "$(grep -q '^openwiki ' "$sandbox/calls.log" && echo yes || echo no)"
 
 (( fails == 0 )) || { echo "FAILED: $fails"; exit 1; }
 echo "ALL OK"

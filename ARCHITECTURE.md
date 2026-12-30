@@ -11,11 +11,9 @@ C4Context
     Person(agent, "AI Agent", "Queries ~/wiki/atlas/ via qmd or reads entity files")
     System(atlas, "Atlas", "Local scanners, git hooks, publish gate and GitHub SQLite graph")
     System_Ext(github, "GitHub API", "Repo visibility, rulesets, alerts and gh secure status")
-    System_Ext(localLLM, "Optional LLM proxy :4000", "Used only when ATLAS_OPENWIKI=1")
     Rel(dev, atlas, "git commit / push / atlas CLI")
     Rel(agent, atlas, "qmd search, entity docs, atlas github posture")
     Rel(atlas, github, "gh api GraphQL + gh secure")
-    Rel(atlas, localLLM, "opt-in OpenWiki pages (openwiki-llm-env.sh)")
 ```
 
 ## Components
@@ -80,14 +78,14 @@ flowchart LR
 
 Worktree detection compares `--git-dir` and `--git-common-dir`. Linked worktrees stay read-only so feature branches are never edited by hooks.
 
-OpenWiki runs only with `ATLAS_OPENWIKI=1`, serialized by `scripts/with-wiki-lock.sh` and routed by `scripts/openwiki-llm-env.sh` (`$ATLAS_MODEL_PUBLIC` for public repos, `$ATLAS_MODEL_PRIVATE` for private repos, refused if the proxy is down).
-
 ## Hooks and gates
 
 ```text
 hooks/pre-commit          fails if prek or .pre-commit-config.yaml is missing, then runs prek
-hooks/pre-push            refuses main/master pushes in PR-only repos, then chains the local pre-push
-scripts/atlas-publish-gate.sh   public/unknown: strict 5-file + no .entire/ + no $HOME; private: warns
+hooks/pre-push            refuses main/master pushes in PR-only repos and Entire checkpoints to non-private GitHub repos,
+                          then chains the local pre-push
+hooks/post-checkout, hooks/post-merge   chain the repo-local hook
+scripts/atlas-publish-gate.sh   public/unknown: strict 5-file + no .entire/ + no $HOME; private: warns; both: DESIGN.md lint errors fail
 scripts/github-atlas.py   snapshots repos, rulesets, alerts and gh secure to ~/.local/share/atlas/github-graph.db
 scripts/atlas-check.sh    read-only drift check (exit 1 on failure, never edits files)
 ```
@@ -102,10 +100,8 @@ scripts/atlas-check.sh    read-only drift check (exit 1 on failure, never edits 
 | GitHub graph | `scripts/github-atlas.py` | none | `atlas github scan --with-secure` |
 | Publish gate | `scripts/atlas-publish-gate.sh` | none | pre-publish / manual |
 | Run manifests | `scripts/atlas-run-state.sh` | none | every run (`~/.local/state/atlas/runs/`) |
-| Narrative wiki | OpenWiki | proxy | opt-in (`ATLAS_OPENWIKI=1`) |
 
 ## Recursion boundary
 
-`repo-atlas.sh` reads `~/dev`, never `~/wiki/atlas/`. `.openwikiignore` excludes `openwiki/`, build artifacts, lockfiles and `.env*` when OpenWiki is enabled.
-
+`repo-atlas.sh` reads `~/dev`, never `~/wiki/atlas/`.
 See [docs/entity-model.md](docs/entity-model.md) for the frontmatter format and [THIRD_PARTY.md](THIRD_PARTY.md) for external tools.

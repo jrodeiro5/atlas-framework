@@ -1,12 +1,11 @@
 #!/bin/bash
-# auto-commit-test.sh — the cascade commits its generated openwiki output only
+# auto-commit-test.sh — the cascade commits its generated CLAUDE.md block only
 # where a push cannot publish it, and must not re-fire on its own commit.
 #
-# Public remote: a silent commit plus a later push would publish unreviewed LLM
-# prose, so the human review stays. Private/unknown: nothing can be published, so
-# the tree is committed instead of left dirty for the next agent session.
+# Public remote: a silent commit plus a later push would publish unreviewed
+# output, so the human review stays. Private/unknown: commit instead of leaving
+# the tree dirty for the next agent session.
 set -uo pipefail
-export ATLAS_OPENWIKI=1
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sandbox="$(mktemp -d)"
 # Repo names carry the sandbox suffix because the cascade's spinlock lives in
@@ -16,14 +15,7 @@ uniq="$(basename "$sandbox")"
 trap 'rc=$?; rm -rf "$sandbox" || true; exit $rc' EXIT
 mkdir -p "$sandbox/bin" "$sandbox/home/wiki/atlas"
 
-cat >"$sandbox/bin/openwiki" <<'STUB'
-#!/bin/bash
-[[ "${1:-}" == code ]] || exit 0
-mkdir -p openwiki/architecture
-printf '# generated %s\n' "$(git rev-parse --short HEAD)" >openwiki/architecture/overview.md
-printf '{"command":"update","gitHead":"%s","model":"stub","status":"complete"}\n' "$(git rev-parse HEAD)" >openwiki/.last-update.json
-STUB
-for stub in gitnexus qmd gitleaks; do printf '#!/bin/bash\nexit 0\n' >"$sandbox/bin/$stub"; done
+for stub in qmd; do printf '#!/bin/bash\nexit 0\n' >"$sandbox/bin/$stub"; done
 printf '#!/bin/bash\nexit 0\n' >"$sandbox/bin/curl"
 printf '#!/bin/bash\nprintf fake-key\n' >"$sandbox/bin/pass"
 chmod +x "$sandbox/bin"/*
@@ -62,21 +54,7 @@ run_cascade() {
        "$root/scripts/atlas-cascade.sh" "$repo" ) >/dev/null 2>&1 || true
 }
 
-# --- 1. private remote: the generated output is committed ---------------------
-gh_says true
-repo="$sandbox/priv-$uniq"
-make_repo "$repo"
-run_cascade "$repo"
-# Two commits now: openwiki, then the CLAUDE.md block. Assert on the log, not on
-# HEAD, or the second one hides the first.
-check "private: the generated output is committed" \
-  "yes" "$(git -C "$repo" log --format=%s -3 | grep -qx 'chore(atlas): openwiki regenerated' && echo yes || echo no)"
-check "private: the commit carries the anti-loop trailer" \
-  "yes" "$(git -C "$repo" log --format=%B -3 | grep -q '^Atlas-Cascade: openwiki$' && echo yes || echo no)"
-check "private: the working tree is left clean" \
-  "" "$(git -C "$repo" status --porcelain -- openwiki)"
-
-# --- 1b. the cascade's own CLAUDE.md block is committed too -------------------
+# --- 1. private remote: the CLAUDE.md block is committed ----------------------
 # The cascade writes the atlas block into CLAUDE.md and used to refuse to commit
 # it, so the block lived in no commit in any repo (2026-09-19: a corrected warning
 # reached nine repos, committed in none). A block-only change must now be
@@ -108,13 +86,11 @@ perl -i -pe 's/new block/newer block/' "$repo/CLAUDE.md"
 run_cascade "$repo"
 check "private: prose outside the markers is left for a human" \
   "yes" "$(git -C "$repo" status --porcelain -- CLAUDE.md | grep -q . && echo yes || echo no)"
-check "private: and the bot committed only the openwiki it regenerated" \
-  "chore(atlas): openwiki regenerated" "$(git -C "$repo" log -1 --format=%s)"
 check "private: no bot commit ever carries the human's prose" \
   "0" "$(git -C "$repo" log --format=%B -5 | grep -c 'Human prose, edited' || true)"
 
 # --- 1c. work the user staged meanwhile stays staged, out of the bot commits --
-# Both bot commits used to run `git commit` without a pathspec: anything staged
+# The bot commit used to run `git commit` without a pathspec: anything staged
 # while the cascade ran was committed as atlas-cascade.
 gh_says true
 repo="$sandbox/staged-$uniq"
@@ -131,8 +107,8 @@ check "staged: the user's file is in no bot commit" \
   "0" "$(git -C "$repo" log --format=%H --author=atlas-cascade | while read -r c; do git -C "$repo" show --name-only --format= "$c"; done | grep -c '^user.txt$' || true)"
 check "staged: the user's file is still staged" \
   "A  user.txt" "$(git -C "$repo" status --porcelain -- user.txt)"
-check "staged: openwiki was still committed" \
-  "yes" "$(git -C "$repo" log --format=%s | grep -qx 'chore(atlas): openwiki regenerated' && echo yes || echo no)"
+check "staged: the block was still committed" \
+  "yes" "$(git -C "$repo" log --format=%s | grep -qx 'chore(atlas): generated block in CLAUDE.md' && echo yes || echo no)"
 
 # --- 2. public remote: never commits, leaves the diff for a human -------------
 gh_says false
@@ -142,7 +118,7 @@ run_cascade "$repo"
 check "public: nothing is committed" \
   "init" "$(git -C "$repo" log -1 --format=%s)"
 check "public: the generated output stays dirty for review" \
-  "yes" "$(git -C "$repo" status --porcelain -- openwiki | grep -q . && echo yes || echo no)"
+  "yes" "$(git -C "$repo" status --porcelain -- CLAUDE.md | grep -q . && echo yes || echo no)"
 
 # --- 3. the trailer guard -----------------------------------------------------
 # Asserted on the hook's own decision, not on a backgrounded cascade: the hook
@@ -174,7 +150,7 @@ check "control: a plain commit does fire the cascade" "yes" "$fired"
 
 before="$(grep -c 'atlas-cascade.sh' "$calls" 2>/dev/null)"
 git -C "$repo" -c user.email=t@t -c user.name=t commit -q --allow-empty \
-  -m "chore(atlas): openwiki regenerated" -m "Atlas-Cascade: openwiki"
+  -m "chore(atlas): generated block in CLAUDE.md" -m "Atlas-Cascade: claude-md"
 fire_hook
 # A negative assertion needs a bounded wait, and the control above is what makes
 # it mean something: it proves the fire lands well inside this window.

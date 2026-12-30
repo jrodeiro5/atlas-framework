@@ -14,29 +14,20 @@ script="$root/scripts/atlas-run-state.sh"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # --- 1. kind/operation validation: every supported pair succeeds, garbage fails ---
-for k in openwiki codealmanac; do
-  for o in cascade sync garden; do
-    out="$("$script" begin "test-$k-$o" --kind "$k" --operation "$o" --repo foo --trigger test)"
-    rid="${out##*$'\n'}"   # last line: run_id
-    [[ "$rid" == 20*"-test-$k-$o-"* ]] || fail "begin $k/$o did not print run_id (got: $out)"
-    [[ -f "$state/$rid.json" ]] || fail "manifest file missing for $k/$o"
-  done
-done
-# The non-cascade workflows added 2026-08-11. Not a cross product: scan pairs
-# only with the two scan operations.
-for pair in "scan:repo-scan" "scan:service-scan" "onboard:bootstrap"; do
+# Not a cross product: scan pairs only with the two scan operations.
+for pair in "cascade:cascade" "scan:repo-scan" "scan:service-scan" "onboard:bootstrap"; do
   k="${pair%%:*}" o="${pair##*:}"
   out="$("$script" begin "test-$k-$o" --kind "$k" --operation "$o" --repo foo --trigger test)"
   rid="${out##*$'\n'}"
   [[ "$rid" == 20*"-test-$k-$o-"* ]] || fail "begin $k/$o did not print run_id (got: $out)"
   [[ -f "$state/$rid.json" ]] || fail "manifest file missing for $k/$o"
 done
-[[ "$(ls "$state" | wc -l | tr -d ' ')" == 9 ]] || fail "expected 9 manifests, got $(ls "$state" | wc -l)"
+[[ "$(ls "$state" | wc -l | tr -d ' ')" == 4 ]] || fail "expected 4 manifests, got $(ls "$state" | wc -l)"
 
 if "$script" begin x --kind bogus --operation cascade >/dev/null 2>&1; then
   fail "begin accepted invalid kind 'bogus'"
 fi
-if "$script" begin x --kind openwiki --operation bogus >/dev/null 2>&1; then
+if "$script" begin x --kind cascade --operation bogus >/dev/null 2>&1; then
   fail "begin accepted invalid operation 'bogus'"
 fi
 if "$script" begin >/dev/null 2>&1; then
@@ -52,7 +43,7 @@ echo "ok: validation accepts every supported kind/operation pair, rejects others
 # one bash execs directly and $PPID is the caller. begin used to read $PPID, so
 # this test was green under the bare shape while every production caller wrote a
 # pid that was dead on arrival. Call it the way production calls it.
-rid="$("$script" begin schema-check --kind openwiki --operation cascade --repo atlas --trigger post-commit --pid $$ 2>/dev/null)"
+rid="$("$script" begin schema-check --kind cascade --operation cascade --repo atlas --trigger post-commit --pid $$ 2>/dev/null)"
 manifest="$state/$rid.json"
 [[ -f "$manifest" ]] || fail "schema manifest missing"
 
@@ -79,14 +70,14 @@ PY
 echo "ok: schema v1 complete with correct types and RFC3339 UTC timestamps"
 
 # --- 3. begin prints run_id to stdout exactly, manifest to filesystem ---
-out="$("$script" begin stdout-check --kind codealmanac --operation sync)"
+out="$("$script" begin stdout-check --kind scan --operation repo-scan)"
 [[ -n "$out" && "$out" != *$'\n'* ]] || fail "begin printed unexpected output: $(printf '%q' "$out")"
 rid="$out"
 [[ -f "$state/$rid.json" ]] || fail "printed run_id has no manifest"
 echo "ok: begin emits exactly one run_id line"
 
 # --- 4. finish transitions running → succeeded and writes terminal fields ---
-out="$("$script" begin finish-ok --kind openwiki --operation cascade)"
+out="$("$script" begin finish-ok --kind cascade --operation cascade)"
 rid="$out"
 "$script" finish "$rid" --exit-code 0 --status succeeded
 python3 - "$state/$rid.json" "$rid" <<'PY' || { echo FAIL; exit 1; }
@@ -103,7 +94,7 @@ PY
 echo "ok: finish → succeeded with terminal fields"
 
 # --- 4b. finish → failed records exit_code and error ---
-out="$("$script" begin finish-fail --kind codealmanac --operation garden)"
+out="$("$script" begin finish-fail --kind scan --operation repo-scan)"
 rid="$out"
 "$script" finish "$rid" --exit-code 7 --status failed --error "boom" >/dev/null
 python3 - "$state/$rid.json" <<'PY' || { echo FAIL; exit 1; }
@@ -114,7 +105,7 @@ PY
 echo "ok: finish → failed records exit_code and error"
 
 # --- 4c. finish → abandoned records exit_code and error, terminal state, atomic ---
-out="$("$script" begin finish-abandon --kind openwiki --operation cascade)"
+out="$("$script" begin finish-abandon --kind cascade --operation cascade)"
 rid="$out"
 "$script" finish "$rid" --exit-code 1 --status abandoned --error "stale-lock takeover" >/dev/null
 python3 - "$state/$rid.json" <<'PY' || { echo FAIL; exit 1; }
@@ -132,7 +123,7 @@ echo "ok: finish --status abandoned writes terminal state atomically"
 
 # --- 4d. begin sanitizes the user-supplied name into a safe slug for the filename ---
 unsafe_name='My Run/../evil:name!'
-out="$("$script" begin "$unsafe_name" --kind openwiki --operation sync)"
+out="$("$script" begin "$unsafe_name" --kind cascade --operation cascade)"
 rid="$out"
 [[ "$rid" != */* ]] || fail "run_id contains '/' (path escape): $rid"
 [[ -f "$state/$rid.json" ]] || fail "sanitized run_id has no manifest: $rid"
@@ -143,7 +134,7 @@ name_seg="${name_seg%-*}"
 echo "ok: begin sanitizes name to a safe slug in the run_id"
 
 # --- 5. finish is idempotent: re-finishing a terminal manifest is a no-op ---
-out="$("$script" begin idempotent --kind openwiki --operation sync)"
+out="$("$script" begin idempotent --kind cascade --operation cascade)"
 rid="$out"
 "$script" finish "$rid" --exit-code 0 --status succeeded >/dev/null
 mtime1="$(stat -f %m "$state/$rid.json")"
@@ -159,7 +150,7 @@ PY
 echo "ok: finish on terminal manifest is a no-op"
 
 # --- 5b. abandoned is terminal: re-finishing it is a no-op ---
-out="$("$script" begin idempotent-abandon --kind openwiki --operation sync)"
+out="$("$script" begin idempotent-abandon --kind cascade --operation cascade)"
 rid="$out"
 "$script" finish "$rid" --exit-code 1 --status abandoned --error "first" >/dev/null
 mtime1="$(stat -f %m "$state/$rid.json")"
@@ -176,7 +167,7 @@ echo "ok: re-finish on abandoned manifest is a no-op"
 
 # --- 6. reconcile: live pid stays running, dead pid → abandoned ---
 # live: a fresh begin records the pid we hand it ($$) — must be alive
-out="$("$script" begin live --kind openwiki --operation cascade --pid $$ 2>/dev/null)"
+out="$("$script" begin live --kind cascade --operation cascade --pid $$ 2>/dev/null)"
 live_rid="$out"
 # dead: forge a manifest with an obviously dead pid
 dead_rid="20260101T000000Z-dead-9999999"
@@ -184,7 +175,7 @@ python3 - "$state/$dead_rid.json" "$dead_rid" <<'PY' || { echo FAIL; exit 1; }
 import json, os, sys
 path, rid = sys.argv[1], sys.argv[2]
 m = {
-  "schema_version": 1, "run_id": rid, "kind": "openwiki", "operation": "cascade",
+  "schema_version": 1, "run_id": rid, "kind": "cascade", "operation": "cascade",
   "repo": "atlas", "trigger": "post-commit", "status": "running", "pid": 9999999,
   "started_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
   "finished_at": None, "exit_code": None, "error": None,
@@ -216,7 +207,7 @@ python3 - "$state/$old_rid.json" "$old_rid" <<'PY' || { echo FAIL; exit 1; }
 import json, sys
 path, rid = sys.argv[1], sys.argv[2]
 m = {
-  "schema_version": 1, "run_id": rid, "kind": "codealmanac", "operation": "sync",
+  "schema_version": 1, "run_id": rid, "kind": "cascade", "operation": "cascade",
   "repo": "atlas", "trigger": "launchd", "status": "succeeded", "pid": None,
   "started_at": "2026-06-01T00:00:00Z", "updated_at": "2026-06-29T12:00:00Z",
   "finished_at": "2026-06-29T12:00:00Z", "exit_code": 0, "error": None,
@@ -232,7 +223,7 @@ python3 - "$state/$recent_rid.json" "$recent_rid" "$recent_ts" <<'PY' || { echo 
 import json, sys
 path, rid, ts = sys.argv[1], sys.argv[2], sys.argv[3]
 m = {
-  "schema_version": 1, "run_id": rid, "kind": "openwiki", "operation": "cascade",
+  "schema_version": 1, "run_id": rid, "kind": "cascade", "operation": "cascade",
   "repo": "atlas", "trigger": "manual", "status": "succeeded", "pid": None,
   "started_at": ts, "updated_at": ts,
   "finished_at": ts, "exit_code": 0, "error": None,
@@ -245,7 +236,7 @@ python3 - "$state/$stale_rid.json" "$stale_rid" <<'PY' || { echo FAIL; exit 1; }
 import json, sys
 path, rid = sys.argv[1], sys.argv[2]
 m = {
-  "schema_version": 1, "run_id": rid, "kind": "openwiki", "operation": "sync",
+  "schema_version": 1, "run_id": rid, "kind": "cascade", "operation": "cascade",
   "repo": "atlas", "trigger": "launchd", "status": "running", "pid": 9999996,
   "started_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
   "finished_at": None, "exit_code": None, "error": None,
@@ -260,7 +251,7 @@ grep -q "pruned=1" <<<"$out" || fail "prune should report pruned=1 (got: $out)"
 echo "ok: prune removes >30d terminals, keeps recent terminals, never touches running"
 
 # --- 8. run: success path records succeeded and returns 0 ---
-"$script" run success-case --kind openwiki --operation cascade --repo atlas --trigger manual -- /usr/bin/true >/dev/null
+"$script" run success-case --kind cascade --operation cascade --repo atlas --trigger manual -- /usr/bin/true >/dev/null
 run_rc=$?
 [[ "$run_rc" == 0 ]] || fail "run did not return 0 on success (got $run_rc)"
 run_rid="$(ls -t "$state" | grep '^20.*-success-case-' | head -1 | sed 's/\.json$//')"
@@ -269,7 +260,7 @@ python3 - "$state/$run_rid.json" <<'PY' || { echo FAIL; exit 1; }
 import json, sys
 m = json.load(open(sys.argv[1]))
 assert m["status"] == "succeeded" and m["exit_code"] == 0, m
-assert m["kind"] == "openwiki" and m["operation"] == "cascade", m
+assert m["kind"] == "cascade" and m["operation"] == "cascade", m
 assert m["repo"] == "atlas" and m["trigger"] == "manual", m
 assert m["error"] is None and m["finished_at"] is not None, m
 PY
@@ -277,7 +268,7 @@ echo "ok: run records succeeded on /bin/true and returns 0"
 
 # --- 8b. run: failure path records failed, returns the command's exit code ---
 set +e
-"$script" run fail-case --kind codealmanac --operation garden --repo atlas -- /bin/sh -c 'exit 42' >/dev/null 2>&1
+"$script" run fail-case --kind scan --operation repo-scan --repo atlas -- /bin/sh -c 'exit 42' >/dev/null 2>&1
 run_rc=$?
 set -e
 [[ "$run_rc" == 42 ]] || fail "run did not return 42 on /bin/sh -c 'exit 42' (got $run_rc)"
@@ -287,14 +278,14 @@ python3 - "$state/$fail_rid.json" <<'PY' || { echo FAIL; exit 1; }
 import json, sys
 m = json.load(open(sys.argv[1]))
 assert m["status"] == "failed" and m["exit_code"] == 42, m
-assert m["kind"] == "codealmanac" and m["operation"] == "garden", m
+assert m["kind"] == "scan" and m["operation"] == "repo-scan", m
 assert m["error"] and "42" in m["error"], m
 PY
 echo "ok: run records failed with command's exit code, returns that code"
 
 # --- 9. run: stdout from wrapped command is NOT persisted, no credentials leaked ---
 SECRET="sentinel-credential-$$-$(date +%s%N)"
-SECRET="$SECRET" "$script" run leak-check --kind openwiki --operation sync -- /bin/sh -c 'printf "%s\n" "$SECRET"' >/dev/null
+SECRET="$SECRET" "$script" run leak-check --kind cascade --operation cascade -- /bin/sh -c 'printf "%s\n" "$SECRET"' >/dev/null
 if grep -rFl -- "$SECRET" "$state" >/dev/null 2>&1; then
   fail "run persisted command output (credential sentinel leaked into $state)"
 fi
@@ -312,7 +303,7 @@ PY
 echo "ok: run does not persist command output or stdout/stderr fields"
 
 # --- 10. atomic write: no .tmp leftovers after a clean begin ---
-"$script" begin atomic-check --kind openwiki --operation sync >/dev/null
+"$script" begin atomic-check --kind cascade --operation cascade >/dev/null
 leftovers="$(find "$state" -name '.*.tmp' -o -name '*.tmp' 2>/dev/null | wc -l | tr -d ' ')"
 [[ "$leftovers" == 0 ]] || fail "atomic write left temp files behind: $(find "$state" -name '*.tmp')"
 echo "ok: atomic writes leave no .tmp leftovers"

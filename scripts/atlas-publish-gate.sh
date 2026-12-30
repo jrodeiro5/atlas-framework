@@ -5,7 +5,7 @@
 #   - Always: prek run --all-files (unless --skip-prek) + ripwire --quality-delta (advisory)
 #   - Public (or unknown visibility, fail-closed):
 #       * 5-file tracked baseline MUST pass (blocking)
-#       * .entire/ MUST NOT be present 
+#       * .entire/ MUST NOT be present
 #       * tracked root docs MUST NOT leak local $HOME paths (blocking)
 #       * github-atlas posture checked locally (advisory)
 #   - Private:
@@ -41,35 +41,21 @@ fail() { printf '  FAIL %s\n' "$*" >&2; fails=$((fails + 1)); }
 warn() { printf '  WARN %s\n' "$*" >&2; }
 pass() { printf '  ok   %s\n' "$*"; }
 
-# Resolve visibility + third-party status:
-# 1. explicit --visibility flag
-# 2. gh, live: a snapshot can still say private after a repo went public
-# 3. local github-graph.db posture, when gh cannot answer
-# 4. fail-closed: unknown visibility treated as public
+# Visibility: --visibility flag, else atlas-visibility.sh (gh live, snapshot, public).
 visibility="$vis_override"
 third_party="false"
 posture_json=""
 remote_url="$(git -C "$repo" remote get-url origin 2>/dev/null || true)"
 nwo="$(printf '%s' "$remote_url" | sed -nE 's#\.git$##; s#^.*github\.com(:[0-9]+)?[:/]([^/]+/[^/]+)$#\2#p')"
 
-if [[ -z $visibility && -n $nwo ]] && command -v gh >/dev/null 2>&1; then
-  is_priv="$(gh repo view "$nwo" --json isPrivate -q .isPrivate 2>/dev/null || true)"
-  if [[ "$is_priv" == "true" ]]; then
-    visibility="private"
-  elif [[ "$is_priv" == "false" ]]; then
-    visibility="public"
-  fi
-fi
+[[ -n $visibility ]] || visibility="$("$root/scripts/atlas-visibility.sh" "$nwo")"
 
 if [[ -n $nwo ]] && [[ -f "${ATLAS_GITHUB_DB:-$HOME/.local/share/atlas/github-graph.db}" ]]; then
   posture_json="$(python3 "$root/scripts/github-atlas.py" posture "$nwo" --json 2>/dev/null || true)"
   if [[ -n $posture_json ]]; then
-    [[ -z $visibility ]] && visibility="$(jq -r '.visibility // empty' <<<"$posture_json" 2>/dev/null || true)"
     third_party="$(jq -r '.third_party // false' <<<"$posture_json" 2>/dev/null || echo false)"
   fi
 fi
-
-[[ -z $visibility ]] && visibility="public"
 
 echo "== publish-gate: $name (visibility=$visibility, third_party=$third_party)"
 
@@ -140,7 +126,7 @@ if [[ "$visibility" == "public" ]]; then
     fi
   fi
 else
-  # Private repo: if Entire is enabled, enforce local-only policy 
+  # Private repo: if Entire is enabled, enforce local-only policy
   if [[ -f "$repo/.entire/settings.json" ]]; then
     if grep -q '"push_sessions": *false' "$repo/.entire/settings.json" \
        && grep -q '"telemetry": *false' "$repo/.entire/settings.json"; then
@@ -167,7 +153,26 @@ if command -v ripwire >/dev/null 2>&1; then
   fi
 fi
 
-# 5. Stack-aware quality sweep (at least once every 12h per repo, or --deep)
+# 5. DESIGN.md (Google @google/design.md linter). Every run, not in the 12h sweep: it
+# takes <1s and a stamped sweep would hide the findings on the next push. Exit 1 only
+# means errors, so read the JSON to show warnings too. Errors block; warnings do not.
+if [[ -f "$repo/DESIGN.md" ]]; then
+  if command -v design.md >/dev/null 2>&1; then
+    dm_out="$(cd "$repo" && design.md lint DESIGN.md 2>/dev/null)" || true
+    if ! dm_sum="$(jq -er '.summary | select((.errors | type) == "number" and (.warnings | type) == "number") | "\(.errors) error(s), \(.warnings) warning(s)"' <<<"$dm_out" 2>/dev/null)"; then
+      warn "design: @google/design.md lint gave no readable result (run: design.md lint DESIGN.md)"
+    elif [[ $dm_sum == "0 error(s), 0 warning(s)" ]]; then
+      pass "design: DESIGN.md passes @google/design.md lint"
+    else
+      if [[ $dm_sum == "0 error(s),"* ]]; then warn "design: DESIGN.md lint: $dm_sum"; else fail "design: DESIGN.md lint: $dm_sum"; fi
+      jq -r '.findings[] | select(.severity != "info") | "       \(.severity) \(.path // "-"): \(.message)"' <<<"$dm_out" >&2 || true
+    fi
+  else
+    warn "design: DESIGN.md present (install @google/design.md or run: pnpm dlx @google/design.md lint DESIGN.md)"
+  fi
+fi
+
+# 6. Stack-aware quality sweep (at least once every 12h per repo, or --deep)
 stamp_dir="${ATLAS_QUALITY_STAMP_DIR:-$HOME/.local/state/atlas/quality-stamp}"
 stamp_file="$stamp_dir/$name"
 now_epoch="$(date +%s)"
@@ -224,15 +229,6 @@ if (( deep )) || (( now_epoch - last_epoch >= 43200 )); then
   # Shell stack
   if compgen -G "$repo/scripts/*.sh" >/dev/null 2>&1 && command -v shellcheck >/dev/null 2>&1; then
     (cd "$repo" && shellcheck -S error scripts/*.sh >/dev/null 2>&1) && pass "stack(shell): shellcheck (-S error)" || warn "stack(shell): shellcheck reported errors"
-  fi
-
-  # DESIGN.md (Google @google/design.md spec linter)
-  if [[ -f "$repo/DESIGN.md" ]]; then
-    if command -v design.md >/dev/null 2>&1; then
-      (cd "$repo" && design.md lint DESIGN.md >/dev/null 2>&1) && pass "design: DESIGN.md passes @google/design.md lint" || warn "design: DESIGN.md failed @google/design.md lint"
-    else
-      warn "design: DESIGN.md present (install @google/design.md or run: pnpm dlx @google/design.md lint DESIGN.md)"
-    fi
   fi
 
   mkdir -p "$stamp_dir"

@@ -30,8 +30,8 @@ RUNS_DIR="${ATLAS_RUNS_DIR:-$HOME/.local/state/atlas/runs}"
 # manifest each would double-count the same work; atlas-check.sh and
 # atlas-reads.sh are read-only reports that print their verdict to the terminal
 # they were run from, and a ledger entry answers nothing their output does not.
-ALLOWED_KINDS=(openwiki codealmanac scan onboard)
-ALLOWED_OPS=(cascade sync garden repo-scan service-scan bootstrap)
+ALLOWED_KINDS=(cascade scan onboard)
+ALLOWED_OPS=(cascade repo-scan service-scan bootstrap)
 
 err() { printf 'atlas-run-state: %s\n' "$*" >&2; }
 

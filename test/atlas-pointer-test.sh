@@ -106,17 +106,15 @@ else
 fi
 
 # --- 8. a lossless AGENTS.md is adopted even when the tree is dirty ----------
-# The cascade swaps a symlinked AGENTS.md for a real copy of CLAUDE.md and only
-# restores it at the end of its own run, so a run killed before that leaves a
-# tracked, modified, lossless copy behind. Requiring a clean tree left those
-# repos divergent forever (2026-09-18: 21 of 34). Losing content still refuses.
+# A tracked, modified, lossless copy of CLAUDE.md: requiring a clean tree left
+# those repos divergent forever (2026-09-18: 21 of 34). Losing content still refuses.
 r="$tmp/dirty"; mkdir -p "$r"
 "$pointer" "$r" >/dev/null 2>&1
 git -C "$r" init -q
 printf '# extra agent note\n' > "$r/AGENTS.md"
 git -C "$r" add -A
 git -C "$r" -c user.email=t@t -c user.name=t commit -qm init
-rm -f "$r/AGENTS.md" && cp "$r/CLAUDE.md" "$r/AGENTS.md"   # the swap's leftover
+rm -f "$r/AGENTS.md" && cp "$r/CLAUDE.md" "$r/AGENTS.md"   # lossless copy
 git -C "$r" add -A && git -C "$r" -c user.email=t@t -c user.name=t commit -qm copy
 printf '\nhand-written only in AGENTS.md\n' >> "$r/AGENTS.md"
 "$pointer" "$r" >/dev/null 2>&1
@@ -132,35 +130,6 @@ if [[ -L "$r/AGENTS.md" && "$(readlink "$r/AGENTS.md")" == CLAUDE.md ]]; then
 else
   fail "dirty lossless: a modified tracked copy was not adopted"
 fi
-
-# --- 8b. a newer OPENWIKI block in AGENTS.md alone does not block adoption ----
-# openwiki rewrites its block in AGENTS.md only; the wording drifts from the
-# copy in CLAUDE.md and is regenerated anyway. A line outside the block still
-# refuses, and so does a block CLAUDE.md has no copy of.
-r="$tmp/owblock"; mkdir -p "$r"
-"$pointer" "$r" >/dev/null 2>&1
-git -C "$r" init -q
-printf '<!-- OPENWIKI:START -->\nold wording\n<!-- OPENWIKI:END -->\n' >> "$r/CLAUDE.md"
-rm -f "$r/AGENTS.md"
-printf '<!-- OPENWIKI:START -->\nnew wording\n<!-- OPENWIKI:END -->\nhuman note\n' > "$r/AGENTS.md"
-git -C "$r" add -A && git -C "$r" -c user.email=t@t -c user.name=t commit -qm init
-"$pointer" "$r" >/dev/null 2>&1
-[[ -L "$r/AGENTS.md" ]] && fail "openwiki block: adopted despite a unique line outside the block" \
-  || pass "openwiki block: a unique line outside the block still refuses"
-sed -i '' '$d' "$r/AGENTS.md"
-"$pointer" "$r" >/dev/null 2>&1
-[[ -L "$r/AGENTS.md" && "$(readlink "$r/AGENTS.md")" == CLAUDE.md ]] \
-  && pass "openwiki block: newer block wording alone is adopted" \
-  || fail "openwiki block: newer block wording blocked the adoption"
-r="$tmp/owonly"; mkdir -p "$r"
-"$pointer" "$r" >/dev/null 2>&1
-git -C "$r" init -q
-rm -f "$r/AGENTS.md"
-printf '<!-- OPENWIKI:START -->\nnew wording\n<!-- OPENWIKI:END -->\n' > "$r/AGENTS.md"
-git -C "$r" add -A && git -C "$r" -c user.email=t@t -c user.name=t commit -qm init
-"$pointer" "$r" >/dev/null 2>&1
-[[ -L "$r/AGENTS.md" ]] && fail "openwiki block: adopted though CLAUDE.md has no block of its own" \
-  || pass "openwiki block: kept when CLAUDE.md has no block of its own"
 
 # --- 9. inverted convention: CLAUDE.md -> AGENTS.md is left alone -------------
 # Both paths then read the same bytes, so a loss check alone says "adopt", and

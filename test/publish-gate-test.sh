@@ -1,5 +1,5 @@
 #!/bin/bash
-# publish-gate-test.sh — verify public vs private pre-publish rules .
+# publish-gate-test.sh — verify public vs private pre-publish rules.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -83,7 +83,8 @@ mkdir -p "$sandbox/bin-design"
 cat >"$sandbox/bin-design/design.md" <<'STUB'
 #!/bin/sh
 echo "design.md $*" >>"$SANDBOX_LOG"
-exit 0
+printf '%s\n' "${DESIGN_JSON-}"
+exit "${DESIGN_RC:-0}"
 STUB
 chmod +x "$sandbox/bin-design/design.md"
 stamps="$sandbox/stamps"
@@ -96,6 +97,27 @@ check "stack sweep runs @google/design.md lint on DESIGN.md" "yes" "$(grep -q '^
 out_s2="$(PATH="$sandbox/bin-design:$PATH" SANDBOX_LOG="$logf" ATLAS_QUALITY_STAMP_DIR="$stamps" \
   "$root/bin/atlas" publish-gate "$r_node" --visibility private --skip-prek 2>&1)"
 check "second run within 12h uses cache stamp" "yes" "$(grep -q 'stack quality sweep fresh (<12h' <<<"$out_s2" && echo yes || echo no)"
+
+# 6b. DESIGN.md lint runs on every gate (stamp is fresh here) and shows its findings
+design_out() { # <json> <linter exit code>
+  PATH="$sandbox/bin-design:$PATH" SANDBOX_LOG="$logf" ATLAS_QUALITY_STAMP_DIR="$stamps" DESIGN_JSON="$1" DESIGN_RC="$2" \
+    "$root/bin/atlas" publish-gate "$r_node" --visibility private --skip-prek 2>&1
+}
+out_d="$(design_out '{"summary":{"errors":0,"warnings":0},"findings":[]}' 0)"
+check "clean DESIGN.md passes" "yes" "$(grep -q 'ok   design: DESIGN.md passes' <<<"$out_d" && echo yes || echo no)"
+out_d="$(design_out '{"summary":{"errors":1,"warnings":1},"findings":[{"severity":"error","path":"typography.x.fontSize","message":"bad size"},{"severity":"warning","path":"colors","message":"no primary"},{"severity":"info","message":"noise"}]}' 1)" && rc=0 || rc=$?
+check "DESIGN.md error blocks" "1" "$rc"
+check "DESIGN.md findings are counted" "yes" "$(grep -q 'FAIL design: DESIGN.md lint: 1 error(s), 1 warning(s)' <<<"$out_d" && echo yes || echo no)"
+check "DESIGN.md error shown" "1" "$(grep -c 'typography.x.fontSize: bad size' <<<"$out_d" || true)"
+check "DESIGN.md warning shown" "1" "$(grep -c 'colors: no primary' <<<"$out_d" || true)"
+check "DESIGN.md info hidden" "0" "$(grep -c noise <<<"$out_d" || true)"
+out_d="$(design_out '{"summary":{"errors":0,"warnings":1},"findings":[{"severity":"warning","path":"colors","message":"no primary"}]}' 0)" && rc=0 || rc=$?
+check "DESIGN.md warnings do not block" "0" "$rc"
+check "warnings with exit 0 are not a pass" "yes" "$(grep -q 'WARN design: DESIGN.md lint: 0 error(s), 1 warning(s)' <<<"$out_d" && echo yes || echo no)"
+out_d="$(design_out '' 2)"
+check "linter crash is not a pass" "yes" "$(grep -q 'no readable result' <<<"$out_d" && echo yes || echo no)"
+out_d="$(design_out '{}' 2)" && rc=0 || rc=$?
+check "summary without counts warns, does not block" "0 yes" "$rc $(grep -q 'no readable result' <<<"$out_d" && echo yes || echo no)"
 
 # 7. Extended stack checks: TS (tsc --noEmit), Go (go vet), Docker (trivy config), GHA (actionlint)
 r_multi="$sandbox/multi-stack"

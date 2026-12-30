@@ -35,13 +35,6 @@ fi
 if git -C "$repo" log -1 --format=%B 2>/dev/null | grep -q '^Atlas-Cascade:'; then
   exit 0
 fi
-# openwiki is the only stage that uses the local engine, and daytime
-# users need it free. Mark the repo pending here -- not in the cascade, whose
-# per-repo spinlock skips a commit that lands mid-run -- and let
-# atlas-openwiki-nightly.sh generate it in the night window. A day of commits is
-# one marker, so one run.
-pending="${ATLAS_STATE_DIR:-$HOME/.local/state/atlas}/openwiki-pending"
-[[ ${ATLAS_OPENWIKI:-} == 1 ]] && mkdir -p "$pending" && printf '%s\n' "$repo" >"$pending/$(basename "$repo")"
 # caffeinate -i: cascade must survive idle sleep (pilot died to Idle Sleep 2026-07-19)
-ATLAS_OPENWIKI_DEFER=1 nohup caffeinate -i "$here/../scripts/atlas-cascade.sh" "$repo" >>"$HOME/wiki/atlas/cascade.log" 2>&1 &
+nohup caffeinate -i "$here/../scripts/atlas-cascade.sh" "$repo" >>"$HOME/wiki/atlas/cascade.log" 2>&1 &
 exit 0
