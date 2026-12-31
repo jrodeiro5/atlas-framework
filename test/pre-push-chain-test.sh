@@ -98,7 +98,7 @@ check "public repo: normal branch passes" "0" "$(push_line pub "refs/heads/x 777
 check "private repo: Entire checkpoint passes" "0" "$(push_line priv "$ck 7777 $ck $z")"
 
 # gh fails and the snapshot says private: --live must not trust it
-printf '#!/bin/sh\necho \047{"visibility":"private"}\047\n' >"$sandbox/bin/python3"; chmod +x "$sandbox/bin/python3"; : >"$sandbox/db"
+printf '#!/bin/sh\necho \047{"visibility":"private"}\047\n' >"$sandbox/bin/githubgraph"; chmod +x "$sandbox/bin/githubgraph"; : >"$sandbox/db"
 vis() { PATH="$sandbox/bin:$PATH" ATLAS_GITHUB_DB="$sandbox/db" "$root/scripts/atlas-visibility.sh" "$@"; }
 check "snapshot fallback without --live" "private" "$(vis acme/other)"
 check "--live ignores the snapshot" "public" "$(vis --live acme/other)"

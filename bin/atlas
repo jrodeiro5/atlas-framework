@@ -42,7 +42,7 @@ case "${1:-status}" in
   check)    shift; exec "$root/scripts/atlas-check.sh" "$@" ;;
   spec)     shift; exec python3 "$root/scripts/atlas-spec.py" "$@" ;;
   adr)      shift; exec python3 "$root/scripts/atlas-adr.py" "$@" ;;
-  github)   shift; exec python3 "$root/scripts/github-atlas.py" "$@" ;;
+  github)   shift; exec "$root/scripts/atlas-github.sh" "$@" ;;
   pr-evidence) shift; exec "$root/scripts/atlas-pr-evidence.sh" "$@" ;;
   publish-gate) shift; exec "$root/scripts/atlas-publish-gate.sh" "$@" ;;
   onboard)  shift; exec "$root/scripts/atlas-onboard.sh" "$@" ;;

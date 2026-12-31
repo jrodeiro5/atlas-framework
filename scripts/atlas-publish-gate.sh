@@ -8,7 +8,7 @@
 #         git-ignored instead of tracked, to stay local
 #       * .entire/ MUST NOT be present
 #       * tracked root docs MUST NOT leak local $HOME paths (blocking)
-#       * github-atlas posture checked locally (advisory)
+#       * githubgraph posture checked locally (advisory)
 #   - Private:
 #       * 5-file tracked baseline is advisory (WARN) unless --strict
 #       * if .entire/settings.json exists, push_sessions:false & telemetry:false MUST hold (blocking)
@@ -52,7 +52,7 @@ nwo="$(printf '%s' "$remote_url" | sed -nE 's#\.git$##; s#^.*github\.com(:[0-9]+
 [[ -n $visibility ]] || visibility="$("$root/scripts/atlas-visibility.sh" "$nwo")"
 
 if [[ -n $nwo ]] && [[ -f "${ATLAS_GITHUB_DB:-$HOME/.local/share/atlas/github-graph.db}" ]]; then
-  posture_json="$(python3 "$root/scripts/github-atlas.py" posture "$nwo" --json 2>/dev/null || true)"
+  posture_json="$("$root/scripts/atlas-github.sh" posture "$nwo" --json 2>/dev/null || true)"
   if [[ -n $posture_json ]]; then
     third_party="$(jq -r '.third_party // false' <<<"$posture_json" 2>/dev/null || echo false)"
   fi

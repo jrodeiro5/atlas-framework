@@ -30,7 +30,7 @@ flowchart TB
         ra["scripts/repo-atlas.sh<br/>OKF v0.3 entity scan"]
         af["scripts/adr-fold.sh<br/>accepted ADRs & lessons"]
         sa["scripts/service-atlas.sh<br/>launchd + listening ports"]
-        gh["scripts/github-atlas.py<br/>gh api + gh secure -> SQLite"]
+        gh["scripts/atlas-github.sh<br/>githubgraph -> SQLite"]
     end
 
     subgraph store["Local output"]
@@ -86,7 +86,7 @@ hooks/pre-push            refuses main/master pushes in PR-only repos and Entire
                           then chains the local pre-push
 hooks/post-checkout, hooks/post-merge   chain the repo-local hook
 scripts/atlas-publish-gate.sh   public/unknown: strict 5-file + no .entire/ + no $HOME; private: warns; both: DESIGN.md lint errors fail
-scripts/github-atlas.py   snapshots repos, rulesets, alerts and gh secure to ~/.local/share/atlas/github-graph.db
+scripts/atlas-github.sh   runs githubgraph: snapshots repos, rulesets, alerts and gh secure to ~/.local/share/atlas/github-graph.db
 scripts/atlas-check.sh    read-only drift check (exit 1 on failure, never edits files)
 ```
 
@@ -97,7 +97,7 @@ scripts/atlas-check.sh    read-only drift check (exit 1 on failure, never edits 
 | Repos & harnesses | `scripts/repo-atlas.sh` | none | post-commit + weekly `launchd` (Sun 04:30) |
 | ADRs & lessons | `scripts/adr-fold.sh` | none | inside `repo-atlas.sh` |
 | Services | `scripts/service-atlas.sh` | none | weekly `launchd` (Sun 05:00) |
-| GitHub graph | `scripts/github-atlas.py` | none | `atlas github scan --with-secure` |
+| GitHub graph | `scripts/atlas-github.sh` (GitHubGraph) | none | `atlas github scan --with-secure` |
 | Publish gate | `scripts/atlas-publish-gate.sh` | none | pre-publish / manual |
 | Run manifests | `scripts/atlas-run-state.sh` | none | every run (`~/.local/state/atlas/runs/`) |
 
