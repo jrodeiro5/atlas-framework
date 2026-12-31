@@ -6,6 +6,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sandbox="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rc=$?; rm -rf "$sandbox" || true; exit $rc' EXIT
 export HOME="$sandbox/home" GIT_CONFIG_NOSYSTEM=1
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE   # run from a git hook, these point at the caller's repo
 mkdir -p "$HOME" "$sandbox/bin"
 printf '#!/bin/bash\necho "$*" >"%s/args"\nexit "${PREK_RC:-0}"\n' "$sandbox" >"$sandbox/bin/prek"
 printf '#!/bin/bash\ncat >/dev/null\n' >"$sandbox/bin/betterleaks"

@@ -250,6 +250,7 @@ echo "== gates"
 # that, and any that lose it later.
 ungated=()
 while IFS= read -r g; do
+  [[ -n $g ]] || continue   # no active repos: printf still emits one empty line
   r="${g%/.git}"
   [[ "$(git -C "$r" config core.hooksPath 2>/dev/null)" == "$root/hooks" ]] || continue
   if [[ -f "$r/.pre-commit-config.yaml" ]] && grep -qE 'betterleaks|gitleaks' "$r/.pre-commit-config.yaml"; then

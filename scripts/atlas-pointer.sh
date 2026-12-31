@@ -23,6 +23,9 @@ f="$repo/CLAUDE.md"
 
 nwo="$(git -C "$repo" remote get-url --push origin 2>/dev/null | sed -nE 's#\.git$##; s#^.*github\.com(:[0-9]+)?[:/]([^/]+/[^/]+)$#\2#p' || true)"
 tracked() { git -C "$repo" ls-files --error-unmatch -- "$1" >/dev/null 2>&1; }
+# An untracked CLAUDE.md that links to a tracked AGENTS.md writes into the tracked file.
+# ceiling: follows one relative link inside the repo root, the only shape onboard creates.
+claude_tracked() { tracked CLAUDE.md || { [[ -L $f ]] && tracked "$(readlink "$f")"; }; }
 drop_block=0
 if [[ -n $nwo ]]; then
   # Not atlas-visibility.sh: it answers "public" when gh fails, and that would take the
@@ -30,13 +33,17 @@ if [[ -n $nwo ]]; then
   case "$(gh repo view "$nwo" --json isPrivate -q .isPrivate </dev/null 2>/dev/null || true)" in
     true) ;;
     false)
-      if tracked CLAUDE.md; then
+      if claude_tracked; then
         drop_block=1
       else
         exclude="$(git -C "$repo" rev-parse --path-format=absolute --git-path info/exclude)"
         mkdir -p "$(dirname "$exclude")"
         for doc in CLAUDE.md AGENTS.md; do
-          tracked "$doc" || grep -qxF "$doc" "$exclude" 2>/dev/null || printf '%s\n' "$doc" >>"$exclude"
+          tracked "$doc" || grep -qxF "$doc" "$exclude" 2>/dev/null || {
+            # a last line with no newline would swallow the pattern
+            [[ ! -s $exclude || -z "$(tail -c1 "$exclude")" ]] || echo
+            printf '%s\n' "$doc"
+          } >>"$exclude"
         done
       fi ;;
     *) echo "atlas-pointer: visibility of $nwo unknown (gh failed), left $f as is"; exit 0 ;;
