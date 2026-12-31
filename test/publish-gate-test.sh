@@ -167,15 +167,10 @@ mkdir -p "$sandbox/bin-gh"
 printf '#!/bin/sh\n[ -n "$GH_PRIVATE" ] || exit 1\necho "$GH_PRIVATE"\n' >"$sandbox/bin-gh/gh"
 chmod +x "$sandbox/bin-gh/gh"
 vis_db="$sandbox/vis.db"
-python3 - "$root/scripts/github-atlas.py" "$vis_db" <<'PY'
-import importlib.util, pathlib, sys
-spec = importlib.util.spec_from_file_location("ga", sys.argv[1])
-ga = importlib.util.module_from_spec(spec); spec.loader.exec_module(ga)
-c = ga.connect(pathlib.Path(sys.argv[2]))
-c.execute("INSERT INTO snapshots (id, taken_at, viewer) VALUES (1, '2026-01-01T00:00:00Z', 'acme')")
-c.execute("INSERT INTO repo_posture (snapshot_id, repo, visibility, archived, fork, default_branch, branch_protected) VALUES (1, 'acme/site.example', 'private', 0, 0, 'main', 0)")
-c.commit()
-PY
+sqlite3 "$vis_db" "CREATE TABLE snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, taken_at TEXT NOT NULL, viewer TEXT NOT NULL);
+CREATE TABLE repo_posture (snapshot_id INTEGER NOT NULL, repo TEXT NOT NULL, visibility TEXT NOT NULL, archived INTEGER NOT NULL, fork INTEGER NOT NULL, default_branch TEXT, branch_protected INTEGER, secure_enabled INTEGER, secure_total INTEGER, secure_json TEXT, code_scanning_open INT, dependabot_open INT, PRIMARY KEY (snapshot_id, repo));
+INSERT INTO snapshots (id, taken_at, viewer) VALUES (1, '2026-01-01T00:00:00Z', 'acme');
+INSERT INTO repo_posture (snapshot_id, repo, visibility, archived, fork, default_branch, branch_protected) VALUES (1, 'acme/site.example', 'private', 0, 0, 'main', 0);"
 vis_of() { # <gh isPrivate answer, empty = gh fails> <db>
   PATH="$sandbox/bin-gh:$PATH" GH_PRIVATE="$1" ATLAS_GITHUB_DB="$2" ATLAS_QUALITY_STAMP_DIR="$stamps" \
     "$root/bin/atlas" publish-gate "$r_vis" --skip-prek 2>/dev/null | sed -nE 's/.*visibility=([a-z]+).*/\1/p' || true

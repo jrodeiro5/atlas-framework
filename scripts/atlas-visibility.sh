@@ -16,6 +16,6 @@ case "$(gh repo view "$nwo" --json isPrivate -q .isPrivate </dev/null 2>/dev/nul
 esac
 vis=""
 if (( ! live )) && [[ -f "${ATLAS_GITHUB_DB:-$HOME/.local/share/atlas/github-graph.db}" ]]; then
-  vis="$(python3 "$root/scripts/github-atlas.py" posture "$nwo" --json </dev/null 2>/dev/null | jq -r '.visibility // empty' 2>/dev/null || true)"
+  vis="$("$root/scripts/atlas-github.sh" posture "$nwo" --json </dev/null 2>/dev/null | jq -r '.visibility // empty' 2>/dev/null || true)"
 fi
 echo "${vis:-public}"

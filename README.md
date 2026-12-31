@@ -40,7 +40,8 @@ Running `atlas scan` and `atlas publish-gate` on a local workspace:
 ## Quick start
 
 ```bash
-# Requires macOS, Homebrew Bash 4+, Python 3.11+, git, jq and qmd
+# Requires macOS, Homebrew Bash 4+, Python 3.11+, git, jq, qmd and githubgraph
+uv tool install githubgraph
 git clone https://github.com/jrodeiro5/atlas-framework ~/dev/infra/atlas
 ln -s ~/dev/infra/atlas/bin/atlas ~/.local/bin/atlas
 
@@ -144,14 +145,14 @@ atlas publish-gate . --deep                # run the stack linters now, not ever
 <details>
 <summary><b>Requirements and optional tools</b></summary>
 
-Only the first four rows are required.
+Only the first four rows are required. `atlas github` runs GitHubGraph on atlas' own database, so every GitHubGraph command works: `atlas github impact`, `copies`, `hosts`, `stale`, `people`, `map`.
 
 | Tool | Used for |
 |---|---|
 | macOS, `launchd`, Python 3.11+, Bash 4+ | Core scripts (hooks run on `/bin/bash` 3.2) |
 | `git`, `jq` | Repo scans and hooks |
 | [qmd](https://github.com/tobi/qmd) | Search over `~/wiki/atlas/` |
-| [gh](https://cli.github.com) | Visibility lookup and `atlas github` |
+| [gh](https://cli.github.com), [GitHubGraph](https://github.com/jrodeiro5/githubgraph) 0.6.0 or later | Visibility lookup and `atlas github` |
 | [betterleaks](https://github.com/betterleaks/betterleaks), [prek](https://github.com/j178/prek) | Pre-commit secret scanning (betterleaks 2.0 or later) |
 | [gh-secure](https://github.com/GitHubSecurityLab/gh-secure) | Posture checks in `atlas github scan --with-secure` |
 | [Entire](https://github.com/entireio/cli) | Local checkpoints in private repos |

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 — unreleased
+
+- **Breaking:** `atlas github` now runs [GitHubGraph](https://github.com/jrodeiro5/githubgraph)
+  instead of a built-in copy of it. Install it once: `uv tool install githubgraph`
+  (0.6.0 or later). Without it `atlas github` exits 127 with that hint.
+- The database stays at `~/.local/share/atlas/github-graph.db`. One written by an
+  older atlas is moved to `github-graph.db.pre-githubgraph` on the first scan,
+  so `atlas github diff` has no history before it.
+- `atlas github audit` reports more (missing gh-secure controls, organization
+  settings, apps with write access to every repo), and `impact`, `copies`,
+  `hosts`, `stale`, `people` and `map` are available.
+
 ## 0.6.1 — 2026-12-31
 
 - **Public repos:** `atlas pointer` no longer writes its block into a tracked

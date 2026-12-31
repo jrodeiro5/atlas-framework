@@ -7,7 +7,7 @@ Repo notes for agents and contributors.
 ```text
 bin/atlas        CLI dispatcher (new command = script in scripts/ + one case branch)
 scripts/         repo-atlas.sh, adr-fold.sh, atlas-cascade.sh, atlas-check.sh,
-                 atlas-publish-gate.sh, github-atlas.py, atlas-spec.py, atlas-site.py
+                 atlas-publish-gate.sh, atlas-github.sh, atlas-spec.py, atlas-site.py
 hooks/           shared git hooks (commit, push, checkout, merge, rewrite)
 launchd/         weekly LaunchAgent plist templates
 test/            bash test suite using stubbed tools and a fake $HOME

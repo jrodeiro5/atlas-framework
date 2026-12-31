@@ -1,7 +1,7 @@
 #!/bin/bash
 # atlas-active-repos.sh — filter: .git dirs on stdin, the same list on stdout minus the repos
 # archived on GitHub. Those are read-only there, so a gap in one cannot be fixed.
-# No network: archived comes from the last github-atlas snapshot. No DB or no row = active.
+# No network: archived comes from the last GitHubGraph snapshot. No DB or no row = active.
 set -euo pipefail
 db="${ATLAS_GITHUB_DB:-$HOME/.local/share/atlas/github-graph.db}"
 archived=""
