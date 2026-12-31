@@ -29,6 +29,13 @@ sqlite3 "$db" "CREATE TABLE snapshots (id INTEGER PRIMARY KEY, taken_at TEXT, vi
 run scan >/dev/null
 check "scan keeps a current database" "yes" "$([[ -f $db ]] && echo yes || echo no)"
 
+rm "$db"; sqlite3 "$db" "CREATE TABLE snapshots (id INTEGER PRIMARY KEY, taken_at TEXT, viewer TEXT)"
+run scan >/dev/null
+check "scan never overwrites the copy set aside" "yes" "$([[ -f $db ]] && echo yes || echo no)"
+rm "$db.pre-githubgraph"; printf 'not a database' >"$db"
+run scan >/dev/null
+check "scan leaves a database it cannot read" "yes" "$([[ -f $db && ! -e $db.pre-githubgraph ]] && echo yes || echo no)"
+
 rc=0
 out="$(HOME="$sandbox/home" PATH="/usr/bin:/bin" ATLAS_GITHUB_DB="$db" "$root/bin/atlas" github audit 2>&1)" || rc=$?
 check "missing githubgraph: exit 127" "127" "$rc"

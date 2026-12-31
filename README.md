@@ -41,7 +41,7 @@ Running `atlas scan` and `atlas publish-gate` on a local workspace:
 
 ```bash
 # Requires macOS, Homebrew Bash 4+, Python 3.11+, git, jq, qmd and githubgraph
-uv tool install githubgraph
+uv tool install 'githubgraph>=0.6.0'
 git clone https://github.com/jrodeiro5/atlas-framework ~/dev/infra/atlas
 ln -s ~/dev/infra/atlas/bin/atlas ~/.local/bin/atlas
 
