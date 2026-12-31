@@ -198,5 +198,23 @@ else
   fail "public, no CLAUDE.md: not excluded or excluded twice"
 fi
 
+r="$tmp/pubnonl"; mkdir -p "$r"
+git -C "$r" init -q && git -C "$r" remote add origin https://github.com/me/demo.git
+printf 'foo' >"$r/.git/info/exclude"
+VIS=public "$pointer" "$r" >/dev/null 2>&1
+if git -C "$r" check-ignore -q CLAUDE.md && grep -qx foo "$r/.git/info/exclude"; then
+  pass "public: exclude with no final newline keeps both patterns"
+else
+  fail "public: pattern glued to the last line of exclude"
+fi
+
+r="$tmp/publink"; mkdir -p "$r"
+git -C "$r" init -q && git -C "$r" remote add origin https://github.com/me/demo.git
+printf '# Repo\n' >"$r/AGENTS.md"; git -C "$r" add AGENTS.md
+git -C "$r" -c user.email=t@t -c user.name=t commit -qm init
+ln -s AGENTS.md "$r/CLAUDE.md"
+VIS=public "$pointer" "$r" >/dev/null 2>&1
+git -C "$r" diff --quiet && pass "public, CLAUDE.md links to tracked AGENTS.md: untouched" || fail "public: block written through the link into tracked AGENTS.md"
+
 ((fails)) && { printf '\n%d FAIL\n' "$fails"; exit 1; }
 printf '\nall checks passed\n'
