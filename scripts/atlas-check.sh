@@ -138,8 +138,13 @@ missing=0
 # atlas-pointer.sh was wired into the cascade 2026-08-16; before that its only
 # caller was new-folder-claude-md.sh, so the block lands repo-by-repo as each
 # one commits. Expect a long list to start with — no bulk backfill.
+# Repos archived on GitHub are read-only there: atlas-active-repos.sh drops them.
+# Computed once and reused by every loop below.
+active_repos="$(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null | sort | "$root/scripts/atlas-active-repos.sh")"
+
 no_pointer=()
 stub=()
+if [[ -n $active_repos ]]; then
 while IFS= read -r g; do
   r="${g%/.git}"
   [[ -f "$r/.atlas-ignore" ]] && continue
@@ -148,8 +153,15 @@ while IFS= read -r g; do
     stub+=("$(basename "$r")")
   fi
   [[ "$(git -C "$r" config core.hooksPath 2>/dev/null)" == "$root/hooks" ]] || continue
-  grep -q '<!-- atlas:start -->' "$r/CLAUDE.md" 2>/dev/null || no_pointer+=("$(basename "$r")")
-done < <(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null)
+  if ! grep -q '<!-- atlas:start -->' "$r/CLAUDE.md" 2>/dev/null; then
+    # a public repo that tracks CLAUDE.md must not carry the block (atlas-pointer.sh)
+    nwo="$(git -C "$r" remote get-url origin 2>/dev/null | sed -nE 's#\.git$##; s#^.*github\.com(:[0-9]+)?[:/]([^/]+/[^/]+)$#\2#p' || true)"
+    [[ -n $nwo ]] && git -C "$r" ls-files --error-unmatch -- CLAUDE.md >/dev/null 2>&1 \
+      && [[ "$("$root/scripts/atlas-visibility.sh" "$nwo")" == public ]] && continue
+    no_pointer+=("$(basename "$r")")
+  fi
+done <<<"$active_repos"
+fi
 ((${#no_pointer[@]})) && fail "no atlas pointer in CLAUDE.md (run: $root/scripts/atlas-pointer.sh <repo>): ${no_pointer[*]}" \
   || pass "every onboarded repo points back at atlas"
 
@@ -173,6 +185,7 @@ echo "== agents-md-identity"
 # live divergence, not untidiness. A symlink (the atlas convention) or two
 # identical files are both one truth and pass; only real-and-different fails.
 diverged=()
+if [[ -n $active_repos ]]; then
 while IFS= read -r g; do
   r="${g%/.git}"
   [[ -f "$r/.atlas-ignore" ]] && continue
@@ -180,7 +193,8 @@ while IFS= read -r g; do
   [[ -f "$r/CLAUDE.md" && -f "$r/AGENTS.md" ]] || continue
   [[ -L "$r/CLAUDE.md" || -L "$r/AGENTS.md" ]] && continue
   cmp -s "$r/CLAUDE.md" "$r/AGENTS.md" || diverged+=("$(basename "$r")")
-done < <(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null)
+done <<<"$active_repos"
+fi
 ((${#diverged[@]})) && fail "CLAUDE.md and AGENTS.md are real files with different content (each harness reads another truth since the Claude 2.1.277 fallback): ${diverged[*]}" \
   || pass "no CLAUDE.md/AGENTS.md divergence in onboarded repos"
 
@@ -236,13 +250,14 @@ echo "== gates"
 # that, and any that lose it later.
 ungated=()
 while IFS= read -r g; do
+  [[ -n $g ]] || continue   # no active repos: printf still emits one empty line
   r="${g%/.git}"
   [[ "$(git -C "$r" config core.hooksPath 2>/dev/null)" == "$root/hooks" ]] || continue
   if [[ -f "$r/.pre-commit-config.yaml" ]] && grep -qE 'betterleaks|gitleaks' "$r/.pre-commit-config.yaml"; then
     continue
   fi
   ungated+=("$(basename "$r")")
-done < <(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null)
+done < <(printf '%s\n' "$active_repos")
 ((${#ungated[@]})) && fail "onboarded but no betterleaks or gitleaks gate (run: atlas onboard <repo>): ${ungated[*]}" \
   || pass "every onboarded repo has a staged-secret gate"
 

@@ -119,6 +119,8 @@ fi
 #     settings that lack the flags.
 if command -v entire >/dev/null; then
   ent_settings="$repo/.entire/settings.json"
+  # same fallback as atlas-check.sh: some repos keep the settings untracked
+  [[ -f $ent_settings || ! -f $repo/.entire/settings.local.json ]] || ent_settings="$repo/.entire/settings.local.json"
   # Both `entire enable` and `entire agent add` rewrite the git hooks in
   # core.hooksPath (entire 0.14.1). Snapshot the shared hooks before either runs
   # and put them back after.

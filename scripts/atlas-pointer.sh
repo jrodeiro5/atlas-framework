@@ -3,6 +3,9 @@
 # CLAUDE.md, so an agent reading the repo cold learns the machine-wide wiki
 # exists and how to query it.
 #
+# Public repo: the block goes only into a CLAUDE.md git does not track, added to
+# .git/info/exclude. A tracked one must not carry it, so it is taken out.
+#
 # CLAUDE.md is canonical; AGENTS.md is a symlink to it (atlas-onboard step 0),
 # so it mirrors this content dynamically and needs no separate write.
 #
@@ -17,6 +20,35 @@ if [[ -n $git_common_dir && "$(basename "$git_common_dir")" == ".git" ]]; then
 fi
 name="$(basename "$canonical_repo")"
 f="$repo/CLAUDE.md"
+
+nwo="$(git -C "$repo" remote get-url --push origin 2>/dev/null | sed -nE 's#\.git$##; s#^.*github\.com(:[0-9]+)?[:/]([^/]+/[^/]+)$#\2#p' || true)"
+tracked() { git -C "$repo" ls-files --error-unmatch -- "$1" >/dev/null 2>&1; }
+# An untracked CLAUDE.md that links to a tracked AGENTS.md writes into the tracked file.
+# ceiling: follows one relative link inside the repo root, the only shape onboard creates.
+claude_tracked() { tracked CLAUDE.md || { [[ -L $f ]] && tracked "$(readlink "$f")"; }; }
+drop_block=0
+if [[ -n $nwo ]]; then
+  # Not atlas-visibility.sh: it answers "public" when gh fails, and that would take the
+  # block out of private repos. No answer = touch nothing.
+  case "$(gh repo view "$nwo" --json isPrivate -q .isPrivate </dev/null 2>/dev/null || true)" in
+    true) ;;
+    false)
+      if claude_tracked; then
+        drop_block=1
+      else
+        exclude="$(git -C "$repo" rev-parse --path-format=absolute --git-path info/exclude)"
+        mkdir -p "$(dirname "$exclude")"
+        for doc in CLAUDE.md AGENTS.md; do
+          tracked "$doc" || grep -qxF "$doc" "$exclude" 2>/dev/null || {
+            # a last line with no newline would swallow the pattern
+            [[ ! -s $exclude || -z "$(tail -c1 "$exclude")" ]] || echo
+            printf '%s\n' "$doc"
+          } >>"$exclude"
+        done
+      fi ;;
+    *) echo "atlas-pointer: visibility of $nwo unknown (gh failed), left $f as is"; exit 0 ;;
+  esac
+fi
 
 # A repo with no CLAUDE.md gets a minimal one — the pointer is worthless if
 # there is no file an agent will read. Deliberately bare: atlas documents the
@@ -35,7 +67,6 @@ extra=""
 
 # Same list hooks/pre-push enforces.
 pr_only="${ATLAS_PR_ONLY_REPOS:-$HOME/.config/atlas/pr-only-repos}"
-nwo="$(git -C "$repo" remote get-url --push origin 2>/dev/null | sed -nE 's#\.git$##; s#^.*github\.com(:[0-9]+)?[:/]([^/]+/[^/]+)$#\2#p' || true)"
 if [[ -n $nwo && -f $pr_only ]] && grep -qixF -- "$nwo" "$pr_only"; then
   push_rule='- This repo only takes changes through a PR. The pre-push hook refuses direct pushes to
   `main` or `master`; do not bypass it unless the user asks for that push.'
@@ -102,6 +133,11 @@ if ! { (( c_start == 0 && c_end == 0 )) || (( c_start == 1 && c_end == 1 )); }; 
   exit 1
 fi
 
+if (( drop_block )); then
+  (( c_start )) || { echo "atlas-pointer: public repo, tracked $f carries no block"; exit 0; }
+  : >"$bf"
+fi
+
 if (( c_start == 1 )); then
   tmp="$(mktemp)"
   awk -v bf="$bf" '
@@ -113,6 +149,10 @@ if (( c_start == 1 )); then
   # and any hardlink stay wired up. mv would replace the inode and break them.
   cat "$tmp" > "$f"
   rm -f "$tmp"
+  if (( drop_block )); then
+    echo "atlas-pointer: public repo, took the block out of tracked $f"
+    exit 0
+  fi
   echo "atlas-pointer: refreshed block in $f"
 else
   printf '\n' >> "$f"

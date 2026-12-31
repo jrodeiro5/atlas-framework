@@ -47,6 +47,21 @@ rc=0
 "$root/bin/atlas" publish-gate "$r_pub_bad" --visibility public --skip-prek >/dev/null 2>&1 || rc=$?
 check "public repo missing ARCHITECTURE.md fails" "1" "$rc"
 
+# 2b. Public repo may keep CLAUDE.md/AGENTS.md local, only if git ignores them
+r_loc="$sandbox/pub-local"
+make_repo "$r_loc"
+git -C "$r_loc" rm -q --cached CLAUDE.md AGENTS.md
+gate_rc() { local rc=0; "$root/bin/atlas" publish-gate "$r_loc" --skip-prek "$@" >/dev/null 2>&1 || rc=$?; echo "$rc"; }
+check "public: untracked, not ignored agent docs fail" "1" "$(gate_rc --visibility public)"
+printf 'CLAUDE.md\nAGENTS.md\n' >>"$r_loc/.git/info/exclude"
+check "public: git-ignored agent docs pass" "0" "$(gate_rc --visibility public)"
+check "private --strict: git-ignored agent docs still fail" "1" "$(gate_rc --visibility private --strict)"
+printf 'TODO\n' >"$r_loc/CLAUDE.md"
+check "public: ignored placeholder CLAUDE.md still fails" "1" "$(gate_rc --visibility public)"
+printf '# Demo\n' >"$r_loc/CLAUDE.md"
+git -C "$r_loc" rm -q --cached .pre-commit-config.yaml
+check "public: any other gap still fails" "1" "$(gate_rc --visibility public)"
+
 # 3. Public repo with .entire/ or $HOME leak is BLOCKED
 r_pub_leak="$sandbox/pub-leak"
 make_repo "$r_pub_leak"

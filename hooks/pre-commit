@@ -3,9 +3,15 @@
 set -euo pipefail
 repo="$(git rev-parse --show-toplevel)"
 cd "$repo"
+config_args=()
 if [[ ! -f .pre-commit-config.yaml ]]; then
-  echo "atlas: missing .pre-commit-config.yaml; restore the repo checks before committing" >&2
-  exit 1
+  # Linked worktree: an untracked config (a fork, a new repo) lives only in the main checkout.
+  main_config="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.pre-commit-config.yaml"
+  if [[ ! -f $main_config ]]; then
+    echo "atlas: missing .pre-commit-config.yaml; restore the repo checks before committing" >&2
+    exit 1
+  fi
+  config_args=(-c "$main_config")
 fi
 if ! command -v prek >/dev/null; then
   echo "atlas: missing prek on PATH; install prek or fix PATH before committing" >&2
@@ -14,4 +20,4 @@ fi
 if [[ -x "$repo/.git/hooks/pre-commit" ]]; then
   exec "$repo/.git/hooks/pre-commit" "$@"
 fi
-exec prek run
+exec prek run ${config_args[@]+"${config_args[@]}"}

@@ -10,8 +10,14 @@ hits=0
 while IFS= read -r g; do
   r="${g%/.git}"
   name="$(basename "$r")"
-  if [[ -d "$r/almanac" ]]; then
-    printf '%s: almanac/ (codealmanac)\n' "$name"
+  # On disk, else still tracked in the index, else still on the default branch as last fetched.
+  where=""
+  if [[ -e "$r/almanac" ]]; then where="codealmanac"
+  elif [[ -n "$(git -C "$r" ls-files -- almanac 2>/dev/null | head -1 || true)" ]]; then where="codealmanac, in index"
+  elif [[ -n "$(git -C "$r" ls-tree --name-only origin/HEAD -- almanac 2>/dev/null || true)" ]]; then where="codealmanac, on origin"
+  fi
+  if [[ -n $where ]]; then
+    printf '%s: almanac/ (%s)\n' "$name" "$where"
     hits=$((hits + 1))
   fi
 
@@ -37,6 +43,6 @@ while IFS= read -r g; do
       fi
     done
   done
-done < <(find "$dev" -maxdepth 3 -name .git -type d 2>/dev/null | sort)
+done < <(find "$dev" -maxdepth 3 -name .git -type d 2>/dev/null | sort | "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/atlas-active-repos.sh")
 
 (( hits == 0 ))
