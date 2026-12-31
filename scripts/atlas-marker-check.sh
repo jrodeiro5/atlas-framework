@@ -18,7 +18,7 @@ while IFS= read -r g; do
   cs="$(grep -c '<!-- atlas:start -->' "$r/CLAUDE.md" || true)"
   ce="$(grep -c '<!-- atlas:end -->' "$r/CLAUDE.md" || true)"
   (( cs == ce )) || torn+=("$(basename "$r"):atlas=$cs/$ce")
-done < <(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null)
+done < <(find "$HOME/dev" -maxdepth 3 -name .git -type d 2>/dev/null | "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/atlas-active-repos.sh")
 
 ((${#torn[@]})) || exit 0
 printf '%s\n' "${torn[@]}"

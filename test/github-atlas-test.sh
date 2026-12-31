@@ -40,6 +40,26 @@ if [[ "$1" == "api" && "$2" == "graphql" ]]; then
             "viewerPermission": "WRITE",
             "defaultBranchRef": {"name": "main"},
             "branchProtectionRules": {"totalCount": 1}
+          },
+          {
+            "nameWithOwner": "own-org/app",
+            "owner": {"login": "own-org", "viewerCanAdminister": true},
+            "isPrivate": true,
+            "isArchived": false,
+            "isFork": false,
+            "viewerPermission": "ADMIN",
+            "defaultBranchRef": {"name": "main"},
+            "branchProtectionRules": {"totalCount": 0}
+          },
+          {
+            "nameWithOwner": "client-org/site",
+            "owner": {"login": "client-org", "viewerCanAdminister": false},
+            "isPrivate": true,
+            "isArchived": false,
+            "isFork": false,
+            "viewerPermission": "ADMIN",
+            "defaultBranchRef": {"name": "main"},
+            "branchProtectionRules": {"totalCount": 0}
           }
         ]
       }
@@ -104,8 +124,8 @@ check() {
 }
 
 out1="$(PATH="$sandbox/bin:$PATH" "$root/bin/atlas" github --db "$db" scan --with-secure)"
-check "scan records 2 repos and 1 gh-secure check" "yes" \
-  "$(grep -q 'repos=2 .* gh-secure=1' <<<"$out1" && echo yes || echo no)"
+check "scan records 4 repos and 1 gh-secure check" "yes" \
+  "$(grep -q 'repos=4 .* gh-secure=1' <<<"$out1" && echo yes || echo no)"
 
 rc=0
 audit_out="$(PATH="$sandbox/bin:$PATH" "$root/bin/atlas" github --db "$db" audit)" || rc=$?
@@ -119,6 +139,13 @@ pos_json="$(PATH="$sandbox/bin:$PATH" "$root/bin/atlas" github --db "$db" postur
 check "posture returns secure_enabled=4" "4" "$(jq -r '.secure_enabled' <<<"$pos_json")"
 pos_tp="$(PATH="$sandbox/bin:$PATH" "$root/bin/atlas" github --db "$db" posture partner/shared-repo --json)"
 check "posture marks partner/shared-repo as third_party=true" "true" "$(jq -r '.third_party' <<<"$pos_tp")"
+
+# An org the viewer administers is own; repo ADMIN in someone else's org is not
+posture_tp() { "$root/bin/atlas" github --db "$db" posture "$1" --json | jq -r '.third_party'; }
+check "posture marks an administered org as own" "false" "$(posture_tp own-org/app)"
+check "posture keeps repo-admin in a client org as third party" "true" "$(posture_tp client-org/site)"
+check "audit skips own org, flags client org" "third-party-write:admin: client-org/site" \
+  "$(grep -oE 'third-party-write:admin: .*' <<<"$audit_out")"
 
 lose_out="$(PATH="$sandbox/bin:$PATH" "$root/bin/atlas" github --db "$db" lose partner)"
 check "lose lists partner/shared-repo" "yes" "$(grep -q 'OWNS -> repo:partner/shared-repo' <<<"$lose_out" && echo yes || echo no)"

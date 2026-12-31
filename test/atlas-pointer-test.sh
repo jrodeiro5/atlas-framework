@@ -13,6 +13,11 @@ pointer="$root/scripts/atlas-pointer.sh"
 
 tmp="$(mktemp -d)"
 trap 'rc=$?; rm -rf "$tmp" || true; exit $rc' EXIT
+# gh stub: $VIS is what GitHub answers; "down" = gh fails. No snapshot either.
+mkdir -p "$tmp/bin"
+printf '#!/bin/bash\ncase "${VIS:-private}" in private) echo true ;; public) echo false ;; *) exit 1 ;; esac\n' >"$tmp/bin/gh"
+chmod +x "$tmp/bin/gh"
+export PATH="$tmp/bin:$PATH" ATLAS_GITHUB_DB="$tmp/none.db"
 fails=0
 pass() { printf '  ok   %s\n' "$*"; }
 fail() { printf '  FAIL %s\n' "$*"; fails=$((fails + 1)); }
@@ -161,6 +166,37 @@ for c in "https://github.com/acme/site.example.git|only takes changes through a 
     fail "push rule: wrong wording for ${c%%|*}"
   fi
 done
+
+# --- public repos: never in a tracked CLAUDE.md, a local one is excluded ---------------
+ghrepo() { # <name> <CLAUDE.md text>: tracked, GitHub remote
+  local d; d="$(mkrepo "$1" "$2")"
+  git -C "$d" init -q && git -C "$d" remote add origin https://github.com/me/demo.git && git -C "$d" add -A
+  git -C "$d" -c user.email=t@t -c user.name=t commit -qm init
+  printf '%s' "$d"
+}
+has_block() { grep -q '<!-- atlas:start -->' "$1/CLAUDE.md"; }
+r="$(ghrepo pubclean $'# Repo\n\nkeep me\n')"
+VIS=public "$pointer" "$r" >/dev/null 2>&1
+[[ -z "$(git -C "$r" status --porcelain)" ]] && pass "public, tracked: untouched" || fail "public, tracked: file changed"
+
+r="$(ghrepo pubblock $'# Repo\n\nkeep me\n\n<!-- atlas:start -->\nold\n<!-- atlas:end -->\n\ntail\n')"
+VIS=down "$pointer" "$r" >/dev/null 2>&1
+[[ -z "$(git -C "$r" status --porcelain)" ]] && pass "gh down: file left as is" || fail "gh down: file changed"
+VIS=public "$pointer" "$r" >/dev/null 2>&1
+if ! has_block "$r" && grep -q '^keep me$' "$r/CLAUDE.md" && grep -q '^tail$' "$r/CLAUDE.md"; then
+  pass "public, tracked: block taken out, prose kept"
+else
+  fail "public, tracked: block still there or prose lost"
+fi
+
+r="$tmp/publocal"; mkdir -p "$r"
+git -C "$r" init -q && git -C "$r" remote add origin https://github.com/me/demo.git
+VIS=public "$pointer" "$r" >/dev/null 2>&1; VIS=public "$pointer" "$r" >/dev/null 2>&1
+if has_block "$r" && [[ -z "$(git -C "$r" status --porcelain)" && "$(grep -cE '^(CLAUDE|AGENTS)\.md$' "$r/.git/info/exclude")" == 2 ]]; then
+  pass "public, no CLAUDE.md: written, excluded once"
+else
+  fail "public, no CLAUDE.md: not excluded or excluded twice"
+fi
 
 ((fails)) && { printf '\n%d FAIL\n' "$fails"; exit 1; }
 printf '\nall checks passed\n'

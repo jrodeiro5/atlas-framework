@@ -26,7 +26,7 @@ query($endCursor: String) {
       pageInfo { hasNextPage endCursor }
       nodes {
         nameWithOwner
-        owner { login }
+        owner { login ... on Organization { viewerCanAdminister } }
         isPrivate
         isArchived
         isFork
@@ -200,7 +200,10 @@ def cmd_scan(args: argparse.Namespace) -> int:
         is_branch_protected = (bp_count > 0) or has_active_branch_ruleset
         vis = "private" if is_private else "public"
 
-        nodes[f"account:{owner}"] = ("account", owner, {"viewer": owner == viewer})
+        # own = the viewer, or an org the viewer administers. Repo permission is not enough:
+        # a client can grant ADMIN on a single repo.
+        own = owner == viewer or bool((r.get("owner") or {}).get("viewerCanAdminister"))
+        nodes[f"account:{owner}"] = ("account", owner, {"viewer": owner == viewer, "own": own})
         nodes[f"repo:{nwo}"] = ("repo", nwo, {"visibility": vis, "archived": is_archived, "fork": is_fork})
         edges.append((f"account:{owner}", "OWNS", f"repo:{nwo}", {}))
         if viewer:
@@ -249,6 +252,12 @@ def latest_snapshot(conn: sqlite3.Connection) -> sqlite3.Row | None:
     return conn.execute("SELECT id, taken_at, viewer FROM snapshots ORDER BY id DESC LIMIT 1").fetchone()
 
 
+def own_accounts(conn: sqlite3.Connection, snap: sqlite3.Row) -> set[str]:
+    """Viewer plus the orgs they administer; older snapshots only know the viewer."""
+    rows = conn.execute("SELECT label, meta FROM nodes WHERE snapshot_id = ? AND kind = 'account'", (snap["id"],))
+    return {snap["viewer"]} | {r["label"] for r in rows if json.loads(r["meta"] or "{}").get("own")}
+
+
 def cmd_audit(args: argparse.Namespace) -> int:
     conn = connect(db_path(args.db))
     snap = latest_snapshot(conn)
@@ -257,6 +266,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
         return 2
     sid = snap["id"]
     viewer = snap["viewer"]
+    own = own_accounts(conn, snap)
     findings: list[dict] = []
 
     rows = conn.execute("SELECT * FROM repo_posture WHERE snapshot_id = ? ORDER BY repo", (sid,)).fetchall()
@@ -274,7 +284,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
                 findings.append({"severity": "warn", "kind": f"code-scanning-open:{row['code_scanning_open']}", "repo": repo})
             if row["dependabot_open"] and row["dependabot_open"] > 0:
                 findings.append({"severity": "warn", "kind": f"dependabot-open:{row['dependabot_open']}", "repo": repo})
-        if viewer and owner != viewer and not row["archived"]:
+        if viewer and owner not in own and not row["archived"]:
             edge = conn.execute(
                 "SELECT meta FROM edges WHERE snapshot_id = ? AND src = ? AND rel = 'ACCESSES' AND dst = ?",
                 (sid, f"account:{viewer}", f"repo:{repo}"),
@@ -351,7 +361,7 @@ def cmd_posture(args: argparse.Namespace) -> int:
         "taken_at": snap["taken_at"],
         "repo": row["repo"],
         "owner": row["repo"].split("/")[0],
-        "third_party": row["repo"].split("/")[0] != snap["viewer"],
+        "third_party": row["repo"].split("/")[0] not in own_accounts(conn, snap),
         "visibility": row["visibility"],
         "archived": bool(row["archived"]),
         "fork": bool(row["fork"]),

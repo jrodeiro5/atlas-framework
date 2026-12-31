@@ -4,7 +4,8 @@
 # private repositories:
 #   - Always: prek run --all-files (unless --skip-prek) + ripwire --quality-delta (advisory)
 #   - Public (or unknown visibility, fail-closed):
-#       * 5-file tracked baseline MUST pass (blocking)
+#       * 5-file tracked baseline MUST pass (blocking); CLAUDE.md/AGENTS.md may be
+#         git-ignored instead of tracked, to stay local
 #       * .entire/ MUST NOT be present
 #       * tracked root docs MUST NOT leak local $HOME paths (blocking)
 #       * github-atlas posture checked locally (advisory)
@@ -73,7 +74,20 @@ if (( ! skip_prek )); then
 fi
 
 # 2. 5-file tracked repository baseline
-if base_out="$("$root/scripts/atlas-baseline-check.sh" "$repo" 2>&1)"; then
+base_rc=0
+base_out="$("$root/scripts/atlas-baseline-check.sh" "$repo" 2>&1)" || base_rc=$?
+if (( base_rc )) && [[ "$visibility" == "public" ]]; then
+  # Public repo: agent docs ignored by git are local on purpose. Only that
+  # gap is dropped; a missing file, a placeholder or a reversed link still fails.
+  for doc in CLAUDE.md AGENTS.md; do
+    git -C "$repo" check-ignore -q -- "$doc" 2>/dev/null || continue
+    [[ $'\n'"$base_out"$'\n' == *": $doc (untracked)"$'\n'* ]] || continue
+    base_out="$(grep -vF ": $doc (untracked)" <<<"$base_out" || true)"
+    pass "$doc kept local (git-ignored)"
+  done
+  [[ -n $base_out ]] || base_rc=0
+fi
+if (( base_rc == 0 )); then
   pass "5-file tracked repository baseline"
 else
   if [[ "$visibility" == "public" ]] || (( strict )); then

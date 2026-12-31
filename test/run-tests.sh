@@ -261,7 +261,7 @@ echo "ok: adr-fold"
 # until 2026-09-06 nine of these ran only if someone remembered them by name.
 # One had been failing for a month by then (a prune fixture pinned to a date
 # that aged past the 30-day window) with nobody looking.
-for t in marker-check atlas-pointer atlas-run-state cascade-worktree \
+for t in marker-check atlas-pointer atlas-run-state cascade-worktree pre-commit-worktree active-repos \
          auto-commit repo-scan-lock run-state-pid \
          entity-graph-check stale-after mcp-entity lifted-links \
          generated-only \

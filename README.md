@@ -35,7 +35,7 @@ Running `atlas scan` and `atlas publish-gate` on a local workspace:
 | **ADRs & lessons** | Links your `docs/adr/` and `docs/lessons/` files from each repo page. |
 | **Git hooks** | Runs `prek` on commit, chains local `pre-push`, `post-checkout` and `post-merge` hooks, ignores linked worktrees. Can refuse direct pushes to `main` in repos you list. Blocks Entire checkpoints from reaching public GitHub repos. |
 | **Publish gate** | Catches missing root files, `$HOME` paths or `.entire/` before a public push. |
-| **GitHub DB** | Stores `gh api` and `gh secure` snapshots in local SQLite for offline checks. |
+| **GitHub DB** | Stores `gh api` and `gh secure` snapshots in local SQLite for offline checks. Also a standalone tool: [GitHubGraph](https://github.com/jrodeiro5/githubgraph). |
 
 ## Quick start
 

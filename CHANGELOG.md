@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.1 — 2026-12-31
+
+- **Public repos:** `atlas pointer` no longer writes its block into a tracked
+  `CLAUDE.md` of a public repo, and takes out one that is there. An untracked
+  `CLAUDE.md` still gets the block and is added to `.git/info/exclude`. When
+  `gh` cannot tell the visibility, the file is left as is. `atlas check` and
+  `atlas publish-gate` accept both shapes.
+- **Archived repos:** `atlas check` skips repos archived on GitHub, read from
+  the last `atlas github scan`. They are read-only, so their gaps cannot be fixed.
+- **`atlas github`:** an organization you administer counts as your own.
+  `ADMIN` on a single repo of someone else's organization still counts as
+  third party.
+- **Retired tools:** `atlas check` finds an `almanac/` folder deleted on disk
+  but still in the index or on the default branch.
+- **Fixed:** commits in a linked worktree failed when `.pre-commit-config.yaml`
+  was untracked. The hook now reads the one in the main checkout.
+- **Fixed:** `atlas onboard` reads `.entire/settings.local.json` when it is the
+  only Entire settings file.
+
 ## 0.6.0 — 2026-12-28
 
 **Breaking:** OpenWiki and its claims checks are removed, along with the
