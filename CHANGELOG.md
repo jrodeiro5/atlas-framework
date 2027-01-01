@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1 — 2027-01-01
+
+- `atlas github scan --help` no longer moves a database written by an older atlas.
+- Reading such a database before the first scan (`atlas github diff` failed with
+  `no such column: partial`) now also says to run `atlas github scan`.
+- The test suite passes on a machine without GitHubGraph installed.
+- README lists `uv` as a requirement.
+
 ## 0.7.0 — 2026-12-31
 
 - **Breaking:** `atlas github` now runs [GitHubGraph](https://github.com/jrodeiro5/githubgraph)
