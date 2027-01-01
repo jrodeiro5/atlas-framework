@@ -165,7 +165,13 @@ make_repo "$r_vis"
 git -C "$r_vis" remote add origin https://github.com/acme/site.example.git
 mkdir -p "$sandbox/bin-gh"
 printf '#!/bin/sh\n[ -n "$GH_PRIVATE" ] || exit 1\necho "$GH_PRIVATE"\n' >"$sandbox/bin-gh/gh"
-chmod +x "$sandbox/bin-gh/gh"
+# githubgraph stub (called as: --db <db> posture <owner/repo> --json), so the suite needs no install
+cat >"$sandbox/bin-gh/githubgraph" <<'STUB'
+#!/bin/sh
+v="$(sqlite3 "$2" "SELECT visibility FROM repo_posture WHERE repo='$4'")"
+[ -n "$v" ] && echo "{\"visibility\":\"$v\"}"
+STUB
+chmod +x "$sandbox/bin-gh/gh" "$sandbox/bin-gh/githubgraph"
 vis_db="$sandbox/vis.db"
 sqlite3 "$vis_db" "CREATE TABLE snapshots (id INTEGER PRIMARY KEY AUTOINCREMENT, taken_at TEXT NOT NULL, viewer TEXT NOT NULL);
 CREATE TABLE repo_posture (snapshot_id INTEGER NOT NULL, repo TEXT NOT NULL, visibility TEXT NOT NULL, archived INTEGER NOT NULL, fork INTEGER NOT NULL, default_branch TEXT, branch_protected INTEGER, secure_enabled INTEGER, secure_total INTEGER, secure_json TEXT, code_scanning_open INT, dependabot_open INT, PRIMARY KEY (snapshot_id, repo));

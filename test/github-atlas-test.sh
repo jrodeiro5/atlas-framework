@@ -20,8 +20,11 @@ check "passes atlas' database and the arguments" "--db $db posture acme/site --j
 
 # Database of the old built-in scanner: readable, but scan cannot write to it
 sqlite3 "$db" "CREATE TABLE snapshots (id INTEGER PRIMARY KEY, taken_at TEXT, viewer TEXT)"
-run audit >/dev/null
+out="$(run diff)"
+check "reading the old database says to scan" "yes" "$(grep -q 'run: atlas github scan' <<<"$out" && echo yes || echo no)"
 check "reading leaves the old database in place" "yes" "$([[ -f $db && ! -e $db.pre-githubgraph ]] && echo yes || echo no)"
+run scan --help >/dev/null
+check "scan --help leaves the old database in place" "yes" "$([[ -f $db && ! -e $db.pre-githubgraph ]] && echo yes || echo no)"
 run scan >/dev/null
 check "scan sets the old database aside" "yes" "$([[ ! -e $db && -f $db.pre-githubgraph ]] && echo yes || echo no)"
 
