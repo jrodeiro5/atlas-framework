@@ -1,3 +1,8 @@
+---
+created: 2026-11-17
+updated: 2027-01-01
+---
+
 # Entity model
 
 Generated files under `~/wiki/atlas/` use OKF v0.3 YAML frontmatter and plain markdown links.
