@@ -27,7 +27,7 @@ def frontend_stack(base):
     """Frontend frameworks found in package.json up to 2 levels deep (covers monorepos like apps/web)."""
     found = set()
     for root_dir, dirs, files in os.walk(base):
-        depth = os.path.relpath(root_dir, base).count(os.sep) if root_dir != base else 0
+        depth = len(os.path.relpath(root_dir, base).split(os.sep)) if root_dir != base else 0
         dirs[:] = [d for d in dirs if not d.startswith(".") and d not in FE_SKIP] if depth < 2 else []
         if "package.json" not in files:
             continue
@@ -78,7 +78,9 @@ def entries(folder, suffix=""):
     return {
         n[: len(n) - len(suffix)] if suffix else n: os.path.join(folder, n)
         for n in sorted(os.listdir(folder))
-        if not n.startswith(".") and n.endswith(suffix) and (suffix or os.path.isdir(os.path.join(folder, n)))
+        if not n.startswith(".") and n.endswith(suffix) and (
+            os.path.isfile(os.path.join(folder, n)) if suffix else os.path.isdir(os.path.join(folder, n))
+        )
     }
 
 
@@ -144,8 +146,10 @@ def idle(names_paths, used_names, days=60):
 
 def servers(path):
     try:
-        return set(json.load(open(path)).get("mcpServers", {}))
-    except (OSError, ValueError, AttributeError):
+        data = json.load(open(path))
+        s = data.get("mcpServers") if isinstance(data, dict) else None
+        return set(s) if isinstance(s, dict) else set()
+    except (OSError, ValueError, AttributeError, TypeError):
         return set()
 
 

@@ -105,6 +105,16 @@ fe_out="$(python3 "$root/scripts/atlas-assets-check.py" --frontend "$dev/g/fe-mi
 rc=0; python3 "$root/scripts/atlas-assets-check.py" --frontend "$dev/g/be-node" >/dev/null 2>&1 || rc=$?
 [[ $rc == 1 ]] && echo "ok   --frontend exits 1 on backend-only repo" || { echo "FAIL --frontend rc=$rc"; fails=$((fails + 1)); }
 
+# depth limit (3 levels deep ignored), dangling agent symlink, null mcpServers
+mkdir -p "$dev/g/deep-fe/.git" "$dev/g/deep-fe/apps/web/example" "$dev/g/edge/.git" "$dev/g/edge/.claude/agents"
+echo '{"dependencies":{"react":"^19.0.0"}}' >"$dev/g/deep-fe/apps/web/example/package.json"
+rc=0; python3 "$root/scripts/atlas-assets-check.py" --frontend "$dev/g/deep-fe" >/dev/null 2>&1 || rc=$?
+[[ $rc == 1 ]] && echo "ok   --frontend ignores 3-level nested package.json" || { echo "FAIL deep --frontend rc=$rc"; fails=$((fails + 1)); }
+ln -s "$dev/g/edge/missing.md" "$dev/g/edge/.claude/agents/broken.md"
+echo '{"mcpServers":null}' >"$dev/g/edge/.mcp.json"
+rc=0; out="$(python3 "$root/scripts/atlas-assets-check.py" "$dev")" || rc=$?
+[[ $rc == 0 ]] && echo "ok   dangling agent symlink and null mcpServers do not crash" || { echo "FAIL edge rc=$rc: $out"; fails=$((fails + 1)); }
+
 out="$(ATLAS_ASSETS_BASELINE_MAX=1 python3 "$root/scripts/atlas-assets-check.py" "$dev" || true)"
 has "a grown baseline fails when max is set" "the baseline only shrinks"
 
