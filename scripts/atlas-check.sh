@@ -261,6 +261,13 @@ done < <(printf '%s\n' "$active_repos")
 ((${#ungated[@]})) && fail "onboarded but no betterleaks or gitleaks gate (run: atlas onboard <repo>): ${ungated[*]}" \
   || pass "every onboarded repo has a staged-secret gate"
 
+echo "== assets"
+assets_out="$(python3 "$root/scripts/atlas-assets-check.py" 2>&1)" || fails=$((fails + 1))
+grep -E '^  (FAIL|ok)' <<<"$assets_out" || true
+assets_warn="$(grep -c '^  warn' <<<"$assets_out" || true)"
+((assets_warn == 0)) || note "$assets_warn known repeat(s) of a global asset, run atlas assets-check"
+grep '^  note' <<<"$assets_out" || true
+
 echo "== qmd"
 # the bundle and the per-repo mined knowledge must both be indexed, and the
 # CodeAlmanac manual must stay out (high-redundancy dilution — arXiv 2605.09611,

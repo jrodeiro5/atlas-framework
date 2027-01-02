@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `atlas assets-check [--json] [dev_root]`: fails when a repo skill, subagent or MCP server repeats a global one (unless symlinked or listed in `docs/assets.tsv`), notes stale subagents (dead path references, unused in 60 days, untracked, pinned models, cross-harness drift) and notes frontend repos missing UI subagents (`accessibility-tester`, `ux-microcopy-reviewer`). Wired into `atlas check`.
+- `atlas onboard` suggests scaffolding UI subagents (`accessibility-tester`, `ux-microcopy-reviewer`) for detected frontend repos.
+
 ## 0.7.1 — 2027-01-01
 
 - `atlas github scan --help` no longer moves a database written by an older atlas.

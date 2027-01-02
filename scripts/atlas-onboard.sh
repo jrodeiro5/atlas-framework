@@ -211,4 +211,17 @@ else
   done <<<"$baseline_gaps"
 fi
 
+# 8. Frontend repos: suggest per-project UI subagents
+fe_stack="$(python3 "$root/scripts/atlas-assets-check.py" --frontend "$repo" 2>/dev/null || true)"
+if [[ -n $fe_stack ]]; then
+  fe_missing=()
+  for ua in accessibility-tester ux-microcopy-reviewer; do
+    [[ -f "$repo/.claude/agents/$ua.md" ]] || fe_missing+=("$ua")
+  done
+  if (( ${#fe_missing[@]} )); then
+    echo "onboard: frontend stack ($fe_stack) — consider scaffolding UI subagent(s) in .claude/agents/: ${fe_missing[*]}"
+    echo "  note: remind agents in CLAUDE.md (or your UI skill) to run them after UI/copy changes so they do not sit unused"
+  fi
+fi
+
 echo "onboard: OK — $name self-documents from now on (entity doc fresh: $doc_date)"

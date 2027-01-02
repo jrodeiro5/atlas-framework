@@ -266,7 +266,7 @@ for t in marker-check atlas-pointer atlas-run-state cascade-worktree pre-commit-
          entity-graph-check stale-after mcp-entity lifted-links \
          generated-only \
          session-context new-folder-claude-md byte-stable-docs \
-         pre-push-chain post-hooks-chain baseline-check publish-gate github-atlas pr-evidence retired-check atlas-adr; do
+         pre-push-chain post-hooks-chain baseline-check publish-gate github-atlas pr-evidence retired-check atlas-adr assets-check; do
   bash "$root/test/$t-test.sh" >/dev/null 2>&1 || fail "$t-test.sh (re-run it directly for the output)"
   echo "ok: $t"
 done
